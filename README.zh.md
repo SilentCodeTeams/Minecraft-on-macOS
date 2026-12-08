@@ -64,7 +64,7 @@ Minecraft 1.26.66（APK）
 
 ## 下载
 
-预编译版本发布于 **https://mc.silentstudio.cn/mac**。
+预编译版本发布于 **https://mc.silentstudio.cn/mac**
 
 本仓库只提供源码、补丁与构建脚本。
 
