@@ -89,7 +89,7 @@ index 82196aa..3395831 100644
      return ret;
  }
 diff --git a/src/pthreads.cpp b/src/pthreads.cpp
-index 1423466..f3ea650 100644
+index 1423466..0d607d8 100644
 --- a/src/pthreads.cpp
 +++ b/src/pthreads.cpp
 @@ -1,4 +1,5 @@
@@ -98,7 +98,7 @@ index 1423466..f3ea650 100644
  #include <cerrno>
  #include <stdexcept>
  #include <thread>
-@@ -21,6 +22,70 @@
+@@ -21,6 +22,86 @@
  
  using namespace shim;
  
@@ -146,6 +146,22 @@ index 1423466..f3ea650 100644
 +                    }
 +                }
 +            }
++            if (!report.empty()) {
++                std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++                fprintf(stderr, "SHIMDBG: ===== 死锁图（等待者 %zu）=====\n", report.size());
++                for (auto& kv : g_mtx_waiters) {
++                    uint64_t owner = 0;
++                    auto oit = g_mtx_owner.find(kv.first);
++                    if (oit != g_mtx_owner.end()) owner = oit->second;
++                    std::string oname, wname;
++                    auto on = g_tid_name.find(owner); if (on != g_tid_name.end()) oname = on->second;
++                    auto wn = g_tid_name.find(kv.second.tid); if (wn != g_tid_name.end()) wname = wn->second;
++                    fprintf(stderr, "SHIMDBG:   mutex %p <- waiter %llu(%s) 持有者 %llu(%s)\n",
++                            (void*)kv.first, (unsigned long long)kv.second.tid, wname.c_str(),
++                            (unsigned long long)owner, oname.c_str());
++                }
++                fprintf(stderr, "SHIMDBG: ===== 结束 =====\n");
++            }
 +            for (auto& r : report) {
 +                fprintf(stderr, "SHIMDBG: mutex %p waited %lld ms | waiter tid=%llu %s | owner tid=%llu %s\n",
 +                        (void*)std::get<0>(r), std::get<3>(r),
@@ -169,7 +185,7 @@ index 1423466..f3ea650 100644
  thread_local bionic::pthread_cleanup_holder bionic::cleanup;
  
  bionic::pthread_cleanup_holder::~pthread_cleanup_holder() {
-@@ -298,10 +363,16 @@ int shim::pthread_attr_getstacksize(shim::pthread_attr_t *attr, size_t *value) {
+@@ -298,10 +379,16 @@ int shim::pthread_attr_getstacksize(shim::pthread_attr_t *attr, size_t *value) {
  
  int shim::pthread_setname_np(pthread_t thread, const char* name) {
  #ifdef __linux__
@@ -188,7 +204,7 @@ index 1423466..f3ea650 100644
  }
  
  int shim::pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr) {
-@@ -331,12 +402,60 @@ int shim::pthread_mutex_destroy(pthread_mutex_t *wrapper) {
+@@ -331,12 +418,60 @@ int shim::pthread_mutex_destroy(pthread_mutex_t *wrapper) {
  }
  
  int shim::pthread_mutex_lock(pthread_mutex_t *mutex) {
@@ -251,7 +267,7 @@ index 1423466..f3ea650 100644
      return bionic::translate_errno_from_host(ret);
  }
  
-@@ -531,6 +650,29 @@ pid_t shim::pthread_gettid_np(pthread_t thread) {
+@@ -531,6 +666,29 @@ pid_t shim::pthread_gettid_np(pthread_t thread) {
      return ret;
  }
  
@@ -281,7 +297,7 @@ index 1423466..f3ea650 100644
  void shim::add_pthread_shimmed_symbols(std::vector<shimmed_symbol> &list) {
      list.insert(list.end(), {
          {"pthread_create", pthread_create},
-@@ -539,6 +681,7 @@ void shim::add_pthread_shimmed_symbols(std::vector<shimmed_symbol> &list) {
+@@ -539,6 +697,7 @@ void shim::add_pthread_shimmed_symbols(std::vector<shimmed_symbol> &list) {
          {"pthread_join", ::pthread_join},
          {"pthread_detach", ::pthread_detach},
          {"pthread_kill", ::pthread_kill},

@@ -49,6 +49,26 @@ index bc6774f..ab1e2df 100644
  elseif (GAMEWINDOW_SYSTEM STREQUAL "SDL3")
      target_sources(gamewindow PRIVATE ${GAMEWINDOW_SOURCES_SDL3})
      target_link_libraries(gamewindow PRIVATE SDL3::SDL3)
+diff --git a/include/game_window.h b/include/game_window.h
+index ac63829..aabfe19 100644
+--- a/include/game_window.h
++++ b/include/game_window.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <string>
++#include <cstdio>
+ #include <functional>
+ #include <vector>
+ #include "key_mapping.h"
+@@ -210,6 +211,7 @@ protected:
+             touchEndCallback(id, x, y);
+     }
+     void onKeyboard(KeyCode key, KeyAction action, int mods) {
++        fprintf(stderr, "GWDBG: onKeyboard cb=%p key=%d\n", (void*)(keyboardCallback ? 1 : 0), (int)key);
+         if(keyboardCallback != nullptr)
+             keyboardCallback(key, action, mods);
+     }
 diff --git a/src/window_manager_eglut.cpp b/src/window_manager_eglut.cpp
 index 60f36ae..b6a587c 100644
 --- a/src/window_manager_eglut.cpp

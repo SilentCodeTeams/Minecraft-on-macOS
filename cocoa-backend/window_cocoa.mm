@@ -1464,6 +1464,7 @@ void CocoaGameWindow::handleDrawableSizeChanged() {
 
 void CocoaGameWindow::handleKeyboard(int keyCode, bool isDown, bool isRepeat, bool) {
     KeyCode kc = macKeyToKeyCode((unsigned short)keyCode);
+    fprintf(stderr, "KDBG: handleKeyboard keyCode=%d -> kc=%d down=%d\n", keyCode, (int)kc, (int)isDown);
     if (kc == KeyCode::UNKNOWN) return;
     NSEventModifierFlags flags = [NSEvent modifierFlags];
     int mods = modsFromFlags(flags);
