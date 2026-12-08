@@ -12,6 +12,7 @@ extern "C" int mcpe_last_offscreen_fbo();
 extern "C" int mcpe_last_offscreen_viewport(int idx);
 extern "C" unsigned int mcpe_last_offscreen_texture();
 extern "C" unsigned int mcpe_fbo_texture(int fbo);
+static unsigned int g_compositorLastTex = 0;   // 上一次有效的合成纹理
 #import <QuartzCore/CAMetalLayer.h>
 #import <CoreGraphics/CGEventSource.h>
 #import <CoreGraphics/CGColor.h>
@@ -892,6 +893,77 @@ void CocoaGameWindow::swapBuffers() {
         }
     }
 
+    // fb0-pre-capture：合成前抓 FB0 + 扫描 0..64 号 FBO 是否有内容
+    {
+        static unsigned long long capN = 0;
+        capN++;
+        if (capN == 900) {
+            typedef void (*PFN_RP9)(int,int,int,int,unsigned int,unsigned int,void*);
+            static PFN_RP9 pRP9 = (PFN_RP9)(void*)eglGetProcAddress("glReadPixels");
+            int ww = 0, hh = 0; getWindowSize(ww, hh);
+            if (pRP9 && ww > 0 && hh > 0) {
+                size_t need = (size_t)ww * hh * 4;
+                unsigned char* full = (unsigned char*)malloc(need);
+                if (full) {
+                    pRP9(0, 0, ww, hh, 0x1908, 0x1401, full);
+                    FILE* f = fopen("/tmp/fb0_pre.rgba", "wb");
+                    if (f) { fwrite(full, 1, need, f); fclose(f); }
+                    fprintf(stderr, "CocoaGL: fb0-pre-capture 已保存 %dx%d\n", ww, hh);
+                    free(full);
+                }
+                // 扫描所有 FBO（含高位 id）—— 必须先绑定！
+                typedef void (*PFN_B9)(unsigned int, unsigned int);
+                static PFN_B9 pB9 = (PFN_B9)(void*)eglGetProcAddress("glBindFramebuffer");
+                fprintf(stderr, "CocoaGL: 全量 FBO 扫描\n");
+                for (int f = 0; f <= 64; f++) {
+                    unsigned char px[4] = {0};
+                    if (pB9) pB9(0x8CA8, (unsigned int)f);
+                    pRP9(ww/2, hh/2, 1, 1, 0x1908, 0x1401, px);
+                    if (px[0] || px[1] || px[2])
+                        fprintf(stderr, "CocoaGL: FBO %d 有内容 px=%d,%d,%d\n", f, px[0], px[1], px[2]);
+                }
+                if (pB9) pB9(0x8D40, 0);
+                fprintf(stderr, "CocoaGL: 扫描结束\n");
+            }
+        }
+    }
+
+    // 自动按键注入（诊断：判断游戏是否停在可交互界面）
+    {
+        static int sent = 0;
+        static unsigned long long compFrames = 0;
+        static const char* autoKey = getenv("MCPE_AUTOKEY");
+        compFrames++;
+        if (autoKey && sent == 0 && compFrames > 400) {
+            sent = 1;
+            fprintf(stderr, "CocoaGL: 注入按键 Return\n");
+            // 用 macOS 键码走完整映射路径（36 = Return）
+            handleKeyboard(36, true, false, false);
+            handleKeyboard(36, false, false, false);
+            // 再补一次鼠标点击（窗口中心）
+            handleMouseButton(720.0f, 480.0f, 0, true);
+            handleMouseButton(720.0f, 480.0f, 0, false);
+        }
+    }
+
+    // swap 时刻探测：当前上下文绑定的绘制 FBO 与像素
+    {
+        typedef void (*PFN_GI)(unsigned int, int*);
+        typedef void (*PFN_RP6)(int,int,int,int,unsigned int,unsigned int,void*);
+        static PFN_GI pGetInt = (PFN_GI)(void*)eglGetProcAddress("glGetIntegerv");
+        static PFN_RP6 pRP6 = (PFN_RP6)(void*)eglGetProcAddress("glReadPixels");
+        static unsigned long long sw = 0;
+        sw++;
+        if (pGetInt && pRP6 && (sw == 400 || sw == 800 || sw == 1600)) {
+            int drawFbo = -1;
+            pGetInt(0x8CA6 /*DRAW_FRAMEBUFFER_BINDING*/, &drawFbo);
+            unsigned char px6[4] = {0};
+            pRP6(320, 240, 1, 1, 0x1908, 0x1401, px6);
+            fprintf(stderr, "CocoaGL: swap-probe #%llu drawFbo=%d px=%d,%d,%d,%d\n",
+                    sw, drawFbo, px6[0], px6[1], px6[2], px6[3]);
+        }
+    }
+
     // ===== 合成器：把游戏离屏 FBO 的颜色纹理画成全屏四边形 =====
     // ANGLE 的 Metal 窗口表面不允许作为 blit 目标，所以走正常绘制路径。
     {
@@ -1055,26 +1127,120 @@ void CocoaGameWindow::swapBuffers() {
                 fprintf(stderr, "CocoaGL: compositor target %dx%d fbo=%u tex=%u\n", w, h, c.myFbo, c.myTex);
             }
 
-            // 1) 从 FBO→纹理映射表取该 FBO 的颜色纹理
-            unsigned int texObj = mcpe_fbo_texture(gameFbo);
+            // tex-scan：把每个 FBO 的纹理附到私有 FBO 上读取，找出有内容的纹理
+            {
+                extern unsigned int mcpe_fbo_texture(int fbo);
+                typedef void (*PFN_RP7)(int,int,int,int,unsigned int,unsigned int,void*);
+                static PFN_RP7 pRP7 = (PFN_RP7)(void*)eglGetProcAddress("glReadPixels");
+                static unsigned long long tn = 0;
+                tn++;
+                if (pRP7 && c.pFramebufferTexture2D && c.pGenTextures && c.pBindFramebuffer &&
+                    c.myFbo != 0 && (tn == 500 || tn == 1100)) {
+                    fprintf(stderr, "CocoaGL: tex-scan 开始 (frame %llu)\n", tn);
+                    for (int f = 1; f <= 24; f++) {
+                        unsigned int t = mcpe_fbo_texture(f);
+                        if (!t) continue;
+                        c.pBindFramebuffer(0x8D40, c.myFbo);
+                        c.pFramebufferTexture2D(0x8D40, 0x8CE0, 0x0DE1, t, 0);
+                        unsigned char px7[4] = {0};
+                        pRP7(w / 2, h / 2, 1, 1, 0x1908, 0x1401, px7);
+                        fprintf(stderr, "CocoaGL: tex-scan fbo=%d tex=%u px=%d,%d,%d,%d\n",
+                                f, t, px7[0], px7[1], px7[2], px7[3]);
+                    }
+                    c.pBindFramebuffer(0x8D40, 0);
+                    fprintf(stderr, "CocoaGL: tex-scan 结束\n");
+                }
+            }
 
-            // 2) 用该纹理画全屏四边形到默认帧缓冲
-            c.pBindFramebuffer(0x8D40, 0);
-            if (c.pViewport) c.pViewport(0, 0, w, h);
-            c.pUseProgram(c.prog);
-            c.pBindBuffer(0x8892, c.vbo);
-            c.pEnableAttrib(0);
-            c.pVertexAttrib(0, 2, 0x1406, 0, 16, (const void*)0);
-            c.pEnableAttrib(1);
-            c.pVertexAttrib(1, 2, 0x1406, 0, 16, (const void*)8);
-            if (c.pActiveTexture) c.pActiveTexture(0x84C0);
-            c.pBindTexture(0x0DE1, texObj ? texObj : c.myTex);
-            if (c.pUniform1i) c.pUniform1i(c.uTex, 0);
-            c.pDrawArrays(0x0005, 0, 4);
+            // fbo-scan：扫描所有 FBO，找出真正有画面的那个
+            {
+                typedef void (*PFN_RP5)(int,int,int,int,unsigned int,unsigned int,void*);
+                static PFN_RP5 pRP5 = (PFN_RP5)(void*)eglGetProcAddress("glReadPixels");
+                static unsigned long long sn = 0;
+                sn++;
+                if (pRP5 && c.pBindFramebuffer && (sn == 600 || sn == 1200)) {
+                    fprintf(stderr, "CocoaGL: fbo-scan 开始 (frame %llu)\n", sn);
+                    for (int f = 0; f <= 16; f++) {
+                        unsigned char px5[4] = {0};
+                        c.pBindFramebuffer(0x8CA8, (unsigned int)f);
+                        pRP5(vw / 2, vh / 2, 1, 1, 0x1908, 0x1401, px5);
+                        if (px5[0] || px5[1] || px5[2]) {
+                            fprintf(stderr, "CocoaGL: fbo-scan fbo=%d 有内容 px=%d,%d,%d,%d\n",
+                                    f, px5[0], px5[1], px5[2], px5[3]);
+                        }
+                    }
+                    fprintf(stderr, "CocoaGL: fbo-scan 结束\n");
+                    c.pBindFramebuffer(0x8D40, 0);
+                }
+            }
+
+            // fbo-content-probe：读游戏 FBO 中心像素，判断内容是否随帧变化
+            {
+                typedef void (*PFN_RP4)(int,int,int,int,unsigned int,unsigned int,void*);
+                static PFN_RP4 pRP4 = (PFN_RP4)(void*)eglGetProcAddress("glReadPixels");
+                if (pRP4 && c.pBindFramebuffer && gameFbo > 0 && vw > 0 && vh > 0) {
+                    static unsigned long long pn4 = 0;
+                    pn4++;
+                    if (pn4 == 1 || pn4 % 60 == 0) {
+                        unsigned char px4[16] = {0};
+                        c.pBindFramebuffer(0x8CA8, (unsigned int)gameFbo);
+                        pRP4(vw / 2, vh / 2, 2, 2, 0x1908, 0x1401, px4);
+                        unsigned sum = 0;
+                        for (int k = 0; k < 16; k++) sum += px4[k];
+                        fprintf(stderr, "CocoaGL: fbo-content-probe fbo=%d sum=%u px=%d,%d,%d,%d\n",
+                                gameFbo, sum, px4[0], px4[1], px4[2], px4[3]);
+                    }
+                }
+            }
+
+            // attach-probe：确认该 FBO 的颜色附件到底是纹理还是 renderbuffer
+            {
+                typedef void (*PFN_GI3)(unsigned int, int*);
+                typedef void (*PFN_FBQ)(unsigned int, unsigned int, unsigned int, int*);
+                static PFN_GI3 pGI3 = (PFN_GI3)(void*)eglGetProcAddress("glGetIntegerv");
+                static PFN_FBQ pFBQ = (PFN_FBQ)(void*)eglGetProcAddress("glGetFramebufferAttachmentParameteriv");
+                static unsigned long long pn = 0;
+                pn++;
+                if (pGI3 && pFBQ && c.pBindFramebuffer && (pn == 600 || pn == 1800 || pn == 3000)) {
+                    c.pBindFramebuffer(0x8CA8, (unsigned int)gameFbo);
+                    int type = -1, name = -1;
+                    pFBQ(0x8CA8, 0x8CE0, 0x8CD0 /*OBJECT_TYPE*/, &type);
+                    pFBQ(0x8CA8, 0x8CE0, 0x8CD1 /*OBJECT_NAME*/, &name);
+                    fprintf(stderr, "CocoaGL: attach-probe fbo=%d type=%d name=%d (1=texture,2=renderbuffer)\n",
+                            gameFbo, type, name);
+                    c.pBindFramebuffer(0x8D40, 0);
+                }
+            }
+
+            // 1) 从 FBO→纹理映射表取该 FBO 的颜色纹理；取不到时沿用上一次有效纹理，
+            //    否则会画成黑屏（用户看到的一闪一闪的黑屏）
+            unsigned int texObj = mcpe_fbo_texture(gameFbo);
+            if (texObj != 0) g_compositorLastTex = texObj;
+            else texObj = g_compositorLastTex;
+            if (texObj == 0) {
+                static int warn = 0;
+                if (warn < 3) { warn++; fprintf(stderr, "CocoaGL: 无可用纹理，跳过本帧\n"); }
+            }
+
+            // 2) 有纹理才画全屏四边形（没有就保留上一帧，避免黑屏闪烁）
+            if (texObj != 0) {
+                c.pBindFramebuffer(0x8D40, 0);
+                if (c.pViewport) c.pViewport(0, 0, w, h);
+                c.pUseProgram(c.prog);
+                c.pBindBuffer(0x8892, c.vbo);
+                c.pEnableAttrib(0);
+                c.pVertexAttrib(0, 2, 0x1406, 0, 16, (const void*)0);
+                c.pEnableAttrib(1);
+                c.pVertexAttrib(1, 2, 0x1406, 0, 16, (const void*)8);
+                if (c.pActiveTexture) c.pActiveTexture(0x84C0);
+                c.pBindTexture(0x0DE1, texObj);
+                if (c.pUniform1i) c.pUniform1i(c.uTex, 0);
+                c.pDrawArrays(0x0005, 0, 4);
+            }
 
             // 不再 glFinish：每帧强制同步会导致主线程卡死（转圈）
 
-            composed2++;
+            if (texObj != 0) composed2++;
             if (composed2 == 1 || composed2 % 120 == 0)
                 fprintf(stderr, "CocoaGL: composed quad fbo=%d tex=%u (%dx%d -> %dx%d) #%llu\n",
                         gameFbo, texObj, vw, vh, w, h, composed2);
@@ -1100,6 +1266,40 @@ void CocoaGameWindow::swapBuffers() {
                     fprintf(stderr, "CocoaGL: PRE-swap #%llu sample=%d,%d,%d,%d nonzero=%llu\n",
                             preCnt, px[0], px[1], px[2], px[3], nz);
             }
+        }
+    }
+
+    // 合成后读取 FB0，确认四边形确实画上去了、且内容在变
+    {
+        typedef void (*PFN_GI2)(unsigned int, int*);
+        typedef void (*PFN_RP8)(int,int,int,int,unsigned int,unsigned int,void*);
+        static PFN_GI2 pGetInt2 = (PFN_GI2)(void*)eglGetProcAddress("glGetIntegerv");
+        static PFN_RP8 pRP8 = (PFN_RP8)(void*)eglGetProcAddress("glReadPixels");
+        static unsigned long long bn = 0;
+        bn++;
+        if (pRP8 && (bn == 1200 || bn == 3600 || bn == 6000)) {
+            // 抓整帧到文件，便于帧间对比
+            {
+                int ww = 0, hh = 0; getWindowSize(ww, hh);
+                size_t need = (size_t)ww * hh * 4;
+                unsigned char* full = (unsigned char*)malloc(need);
+                if (full) {
+                    pRP8(0, 0, ww, hh, 0x1908, 0x1401, full);
+                    char path[128];
+                    snprintf(path, sizeof(path), "/tmp/mc_frame_%llu.rgba", bn);
+                    FILE* f = fopen(path, "wb");
+                    if (f) { fwrite(full, 1, need, f); fclose(f); }
+                    free(full);
+                }
+            }
+        }
+        if (pRP8 && (bn == 300 || bn == 600 || bn == 1200 || bn == 2400)) {
+            int fbo = -1;
+            if (pGetInt2) pGetInt2(0x8CA6, &fbo);
+            unsigned char px8[4] = {0};
+            pRP8(100, 100, 1, 1, 0x1908, 0x1401, px8);
+            fprintf(stderr, "CocoaGL: after-compose #%llu fbo=%d px=%d,%d,%d,%d\n",
+                    bn, fbo, px8[0], px8[1], px8[2], px8[3]);
         }
     }
 
