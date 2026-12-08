@@ -702,7 +702,7 @@ void CocoaGameWindow::destroyEgl() {
 
 void CocoaGameWindow::makeCurrent(bool c) {
     if (!eglDisplay) return;
-    std::lock_guard<std::recursive_mutex> lock(eglMutex);
+    // 每个线程有独立上下文，无需全局锁（加锁会在游戏持锁时形成锁反转死锁）
 
     uint64_t tid = 0;
     pthread_threadid_np(nullptr, &tid);
@@ -788,6 +788,15 @@ void CocoaGameWindow::close() {
 }
 
 void CocoaGameWindow::pollEvents() {
+    {
+        static int plog = 0;
+        if (plog < 5) {
+            plog++;
+            uint64_t tid = 0; pthread_threadid_np(nullptr, &tid);
+            fprintf(stderr, "CocoaGL: pollEvents tid=%llu (main=%llu) isMain=%d\n",
+                    (unsigned long long)tid, (unsigned long long)mainThreadId, (int)[NSThread isMainThread]);
+        }
+    }
     @autoreleasepool {
         for (;;) {
             NSEvent* e = [NSApp nextEventMatchingMask:NSEventMaskAny
