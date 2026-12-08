@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft on macOS — 下载</title>
+<meta name="description" content="在 Apple Silicon 上原生运行 Minecraft 基岩版。无需虚拟机，无需 Google Play。">
+<style>
+  :root { --bg:#0e0f12; --panel:#16181d; --border:#23262d; --text:#e6e8ec; --muted:#8b909a; --accent:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font:15px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    padding:56px 24px 96px; }
+  .wrap { max-width:780px; margin:0 auto; }
+  h1 { font-size:30px; margin:0 0 8px; letter-spacing:-0.02em; }
+  .tagline { color:var(--muted); margin:0; }
+  .meta { margin-top:14px; font-size:13px; color:var(--muted); }
+  h2 { font-size:16px; margin:40px 0 14px; font-weight:600; }
+  .card { display:flex; align-items:center; justify-content:space-between; gap:16px;
+    background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:16px 18px; margin-bottom:10px; }
+  .card .v { font-weight:600; }
+  .card .d { color:var(--muted); font-size:13px; margin-top:2px; }
+  .btn { flex:none; text-decoration:none; color:#06170d; background:var(--accent);
+    border-radius:9px; padding:9px 16px; font-weight:600; font-size:14px; }
+  .btn.disabled { background:#2a2d34; color:var(--muted); cursor:default; }
+  ol { padding-left:20px; color:var(--muted); }
+  ol li { margin:6px 0; }
+  code { background:var(--panel); border:1px solid var(--border); padding:1px 6px; border-radius:5px; color:var(--text); }
+  .note { border-left:3px solid var(--border); padding:2px 0 2px 14px; color:var(--muted); font-size:13px; margin:28px 0; }
+  footer { margin-top:56px; color:var(--muted); font-size:13px; border-top:1px solid var(--border); padding-top:20px; }
+  a { color:var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Minecraft on macOS</h1>
+    <p class="tagline">在 Apple Silicon 上原生运行 Minecraft 基岩版。不用虚拟机，不用 Google Play。</p>
+    <p class="meta">要求 macOS 12+ · Apple Silicon (M 系列) · 需要正版微软账户</p>
+  </header>
+
+  <h2>下载</h2>
+  <div class="card">
+    <div>
+      <div class="v">Minecraft 1.26.66</div>
+      <div class="d">最新版本 · 约 1.4 GB · Apple Silicon</div>
+    </div>
+    <a class="btn" href="/mac/download/Minecraft-1.26.66.dmg">下载 DMG</a>
+  </div>
+  <div class="card">
+    <div>
+      <div class="v">Minecraft 1.21.72</div>
+      <div class="d">兼容性更好的旧版本</div>
+    </div>
+    <a class="btn disabled" href="#">准备中</a>
+  </div>
+
+  <h2>安装</h2>
+  <ol>
+    <li>下载 DMG，双击打开</li>
+    <li>把 <code>Minecraft</code> 拖进 <code>应用程序</code></li>
+    <li>首次打开若提示「无法验证开发者」，右键 → 打开</li>
+    <li>进入游戏后用微软账户登录（与手机 / 主机版同一账户）</li>
+  </ol>
+
+  <div class="note">
+    请支持正版。Minecraft 是 Mojang Synergies AB 的商标，本站与其无隶属关系。
+    构建系统与补丁在 <a href="https://github.com/SilentCodeTeams/Minecraft-on-macOS">GitHub</a> 开源。
+  </div>
+
+  <footer>© SilentStudio / SilentGameDev.</footer>
+</div>
+</body>
+</html>
