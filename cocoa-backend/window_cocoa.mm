@@ -344,6 +344,37 @@ int modsFromFlags(NSEventModifierFlags flags) {
 @end
 
 // ============================ CocoaGameWindow ============================
+// ---------- 渲染后端持久化 ----------
+// 记录“上次真正渲染成功”的后端，下次启动优先使用；可用环境变量覆盖。
+static std::string renderBackendConfigPath() {
+    const char* home = getenv("HOME");
+    std::string dir = std::string(home ? home : ".") + "/Library/Application Support/mcpelauncher";
+    return dir + "/render-backend.txt";
+}
+
+static std::string readSavedBackend() {
+    FILE* f = fopen(renderBackendConfigPath().c_str(), "r");
+    if (!f) return "";
+    char buf[32] = {0};
+    if (fgets(buf, sizeof(buf), f) == nullptr) { fclose(f); return ""; }
+    fclose(f);
+    std::string s(buf);
+    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
+    if (s == "metal" || s == "egl") return s;
+    return "";
+}
+
+static void saveBackend(const std::string& backend) {
+    std::string dir = renderBackendConfigPath();
+    std::string::size_type pos = dir.find_last_of('/');
+    if (pos != std::string::npos) {
+        std::string mk = "mkdir -p '" + dir.substr(0, pos) + "'";
+        if (system(mk.c_str()) != 0) { /* 忽略 */ }
+    }
+    FILE* f = fopen(dir.c_str(), "w");
+    if (f) { fprintf(f, "%s\n", backend.c_str()); fclose(f); }
+}
+
 CocoaGameWindow::CocoaGameWindow(std::string const& title, int width, int height, GraphicsApi api)
     : GameWindow(title, width, height, api),
       title(title), width(width), height(height), graphicsApi(api) {
@@ -441,9 +472,13 @@ void CocoaGameWindow::initEgl() {
     EGLint major = 0, minor = 0;
     const char* usedPath = "none";
 
-    // 候选后端类型
-    // 后端顺序：DEFAULT 最稳；可用环境变量 MCPE_EGL_BACKEND 强制指定
-    //   mcpe_egl_backend=default|metal|vulkan
+    // 后端偏好优先级：环境变量 > 上次成功记录 > 默认
+    //   "egl"   = ANGLE OpenGL/CGL 后端（最稳，但离屏）
+    //   "metal" = ANGLE Metal 后端（可零拷贝，当前会崩）
+    std::string pref;
+    if (const char* envPref = getenv("MCPE_EGL_BACKEND")) pref = envPref;
+    else pref = readSavedBackend();
+
     struct BackendChoice { EGLint type; const char* name; };
     BackendChoice backends[3] = {
         { EGL_PLATFORM_ANGLE_TYPE_DEFAULT_ANGLE, "default" },
@@ -452,17 +487,14 @@ void CocoaGameWindow::initEgl() {
     };
     int backendCount = 3;
 
-    // 环境变量可强制单一后端（失败仍会回退，保证可用性）
-    if (const char* pref = getenv("MCPE_EGL_BACKEND")) {
-        int idx = -1;
-        if (strcmp(pref, "metal") == 0) idx = 1;
-        else if (strcmp(pref, "vulkan") == 0) idx = 2;
-        else if (strcmp(pref, "default") == 0) idx = 0;
-        if (idx >= 0) {
-            BackendChoice chosen = backends[idx];
-            backends[0] = chosen;
-            backendCount = 1;   // 先只试它，失败后走下面的完整回退
-        }
+    const bool preferMetal = (pref == "metal");
+    if (preferMetal) {
+        backends[0] = backends[1];
+        backendCount = 1;
+    }
+    if (!pref.empty()) {
+        fprintf(stderr, "CocoaGL: backend preference = %s (%s)\n",
+                pref.c_str(), getenv("MCPE_EGL_BACKEND") ? "env" : "saved");
     }
 
     bool forcePlatform = (backendCount == 1);
@@ -620,7 +652,9 @@ void CocoaGameWindow::initEgl() {
     eglContext = ctx;
     eglConfig  = cfg;
 
-    fprintf(stderr, "CocoaGL: EGL %d.%d ready via %s, layer=%p\n", major, minor, usedPath, metalLayer);
+    usedBackend = (strcmp(usedPath, "eglGetDisplay") == 0) ? "egl" : "metal";
+    fprintf(stderr, "CocoaGL: EGL %d.%d ready via %s (backend=%s), layer=%p\n",
+            major, minor, usedPath, usedBackend.c_str(), metalLayer);
 
     // OpenGL/CGL 后端渲染到离屏，不会进 CAMetalLayer：
     // 换一个普通 CALayer 作为呈现目标，由 swapBuffers 回读填充
@@ -909,8 +943,14 @@ void CocoaGameWindow::swapBuffers() {
     }
     static unsigned long long frames = 0;
     static unsigned long long failCount = 0;
+    static bool persisted = false;
     frames++;
     if (!ok) failCount++;
+    if (!persisted && frames >= 120 && !usedBackend.empty()) {
+        persisted = true;
+        saveBackend(usedBackend);
+        fprintf(stderr, "CocoaGL: backend '%s' confirmed working, saved\n", usedBackend.c_str());
+    }
     if (frames == 1 || frames % 120 == 0) {
         fprintf(stderr, "CocoaGL: swap #%llu ok=%d fails=%llu drawable=%.0fx%.0f\n", frames, (int)ok, failCount,
                 ((CAMetalLayer*)metalLayer).drawableSize.width,

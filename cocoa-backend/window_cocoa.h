@@ -2,6 +2,7 @@
 
 #include <game_window.h>
 #include <string>
+#include <cstdio>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -77,6 +78,7 @@ private:
     bool shown = false;
     int swapInterval = 1;
     bool closed = false;
+    std::string usedBackend;   // "metal" | "egl"，用于持久化
 
     // 帧回读呈现（OpenGL 后端不直接进 CAMetalLayer，需要我们自己搬）
     bool readbackMode = false;

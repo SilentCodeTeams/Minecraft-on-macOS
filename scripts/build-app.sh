@@ -36,7 +36,30 @@ cat > "$OUT/Contents/MacOS/MinecraftBedrock" <<'EOS'
 #!/bin/bash
 SELF="$(cd "$(dirname "$0")/../.." && pwd)"
 export DYLD_LIBRARY_PATH="$SELF/Contents/Frameworks:/opt/homebrew/lib"
-exec "$SELF/Contents/MacOS/mcpelauncher-client" -dg "$SELF/Contents/Resources/game" -fes
+GAME="$SELF/Contents/Resources/game"
+BIN="$SELF/Contents/MacOS/mcpelauncher-client"
+CFG="$HOME/Library/Application Support/mcpelauncher/render-backend.txt"
+
+# 上次渲染成功的后端优先；若启动即失败，自动换另一个后端重试
+PREF=""
+[ -f "$CFG" ] && PREF="$(cat "$CFG" 2>/dev/null)"
+ORDER=()
+[ -n "$PREF" ] && ORDER+=("$PREF")
+for BE in metal egl; do
+  [ "$BE" = "$PREF" ] || ORDER+=("$BE")
+done
+
+for BE in "${ORDER[@]}"; do
+  echo "[launcher] trying backend: $BE"
+  MCPE_EGL_BACKEND="$BE" "$BIN" -dg "$GAME" -fes
+  code=$?
+  # 该后端写出了成功标记 → 说明是用户正常关窗
+  if [ -f "$CFG" ] && [ "$(cat "$CFG" 2>/dev/null)" = "$BE" ]; then
+    exit 0
+  fi
+  echo "[launcher] backend $BE failed (exit $code), trying next"
+done
+exit 1
 EOS
 chmod +x "$OUT/Contents/MacOS/MinecraftBedrock"
 
