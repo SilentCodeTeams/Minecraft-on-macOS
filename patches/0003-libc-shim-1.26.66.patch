@@ -89,7 +89,7 @@ index 82196aa..3395831 100644
      return ret;
  }
 diff --git a/src/pthreads.cpp b/src/pthreads.cpp
-index 1423466..7057704 100644
+index 1423466..f3ea650 100644
 --- a/src/pthreads.cpp
 +++ b/src/pthreads.cpp
 @@ -1,4 +1,5 @@
@@ -98,7 +98,160 @@ index 1423466..7057704 100644
  #include <cerrno>
  #include <stdexcept>
  #include <thread>
-@@ -531,6 +532,29 @@ pid_t shim::pthread_gettid_np(pthread_t thread) {
+@@ -21,6 +22,70 @@
+ 
+ using namespace shim;
+ 
++// ---- 死锁诊断：记录互斥锁持有者与长等待 ----
++#include <cstdio>
++#include <chrono>
++#include <unordered_map>
++#include <vector>
++#include <tuple>
++#include <atomic>
++#include <string>
++
++namespace {
++std::mutex g_mtxdbg_mutex;
++std::unordered_map<uintptr_t, uint64_t> g_mtx_owner;
++std::unordered_map<uint64_t, std::string> g_tid_name;
++
++struct WaitInfo { uint64_t tid; std::chrono::steady_clock::time_point start; bool logged; };
++std::unordered_map<uintptr_t, WaitInfo> g_mtx_waiters;
++std::atomic<bool> g_watchdog_started{false};
++
++static void start_watchdog() {
++    bool expected = false;
++    if (!g_watchdog_started.compare_exchange_strong(expected, true)) return;
++    std::thread([] {
++        for (;;) {
++            std::this_thread::sleep_for(std::chrono::milliseconds(500));
++            std::vector<std::tuple<uintptr_t, uint64_t, uint64_t, long long, std::string, std::string>> report;
++            {
++                std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++                auto now = std::chrono::steady_clock::now();
++                for (auto& kv : g_mtx_waiters) {
++                    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - kv.second.start).count();
++                    if (ms > 2000 && !kv.second.logged) {
++                        kv.second.logged = true;
++                        uint64_t owner = 0;
++                        auto oit = g_mtx_owner.find(kv.first);
++                        if (oit != g_mtx_owner.end()) owner = oit->second;
++                        std::string wname, oname;
++                        auto wn = g_tid_name.find(kv.second.tid);
++                        if (wn != g_tid_name.end()) wname = wn->second;
++                        auto on = g_tid_name.find(owner);
++                        if (on != g_tid_name.end()) oname = on->second;
++                        report.emplace_back(kv.first, kv.second.tid, owner, (long long)ms, wname, oname);
++                    }
++                }
++            }
++            for (auto& r : report) {
++                fprintf(stderr, "SHIMDBG: mutex %p waited %lld ms | waiter tid=%llu %s | owner tid=%llu %s\n",
++                        (void*)std::get<0>(r), std::get<3>(r),
++                        (unsigned long long)std::get<1>(r), std::get<4>(r).c_str(),
++                        (unsigned long long)std::get<2>(r), std::get<5>(r).c_str());
++            }
++        }
++    }).detach();
++}
++
++static uint64_t shim_dbg_tid() {
++#ifdef __APPLE__
++    uint64_t t = 0; pthread_threadid_np(nullptr, &t); return t;
++#else
++    return (uint64_t)syscall(SYS_gettid);
++#endif
++}
++}
++
++
+ thread_local bionic::pthread_cleanup_holder bionic::cleanup;
+ 
+ bionic::pthread_cleanup_holder::~pthread_cleanup_holder() {
+@@ -298,10 +363,16 @@ int shim::pthread_attr_getstacksize(shim::pthread_attr_t *attr, size_t *value) {
+ 
+ int shim::pthread_setname_np(pthread_t thread, const char* name) {
+ #ifdef __linux__
+-    return ::pthread_setname_np(thread,name);
++    int r = ::pthread_setname_np(thread, name);
+ #else
+-    return 0;
++    // macOS 的 pthread_setname_np 只接受名字（作用于当前线程）
++    int r = (thread == ::pthread_self() && name) ? ::pthread_setname_np(name) : 0;
+ #endif
++    if (name) {
++        std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++        g_tid_name[shim_dbg_tid()] = name;
++    }
++    return r;
+ }
+ 
+ int shim::pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr) {
+@@ -331,12 +402,60 @@ int shim::pthread_mutex_destroy(pthread_mutex_t *wrapper) {
+ }
+ 
+ int shim::pthread_mutex_lock(pthread_mutex_t *mutex) {
+-    int ret = ::pthread_mutex_lock(bionic::to_host(mutex));
++    ::pthread_mutex_t *host = bionic::to_host(mutex);
++    uint64_t tid = shim_dbg_tid();
++    uint64_t ownerHint = 0;
++    {
++        std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++        auto it = g_mtx_owner.find((uintptr_t)host);
++        if (it != g_mtx_owner.end()) ownerHint = it->second;
++    }
++    start_watchdog();
++#ifdef __APPLE__
++    {
++        char nm[64] = {0};
++        if (::pthread_getname_np(::pthread_self(), nm, sizeof(nm)) == 0 && nm[0]) {
++            std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++            g_tid_name[tid] = nm;
++        }
++    }
++#endif
++    auto start = std::chrono::steady_clock::now();
++    {
++        std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++        g_mtx_waiters[(uintptr_t)host] = WaitInfo{tid, start, false};
++    }
++    int ret = ::pthread_mutex_lock(host);
++    {
++        std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++        g_mtx_waiters.erase((uintptr_t)host);
++    }
++    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
++                  std::chrono::steady_clock::now() - start).count();
++    if (ret == 0) {
++        std::string mine, oname;
++        {
++            std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++            auto mit = g_tid_name.find(tid);       if (mit != g_tid_name.end()) mine = mit->second;
++            auto oit = g_tid_name.find(ownerHint); if (oit != g_tid_name.end()) oname = oit->second;
++            g_mtx_owner[(uintptr_t)host] = tid;
++        }
++        if (ms > 2000) {
++            fprintf(stderr, "SHIMDBG: mutex %p 等了 %lld ms (tid=%llu %s, 原持有者=%llu %s)\n",
++                    (void*)host, (long long)ms, (unsigned long long)tid, mine.c_str(),
++                    (unsigned long long)ownerHint, oname.c_str());
++        }
++    }
+     return bionic::translate_errno_from_host(ret);
+ }
+ 
+ int shim::pthread_mutex_unlock(pthread_mutex_t *mutex) {
+-    int ret = ::pthread_mutex_unlock(bionic::to_host(mutex));
++    ::pthread_mutex_t *host = bionic::to_host(mutex);
++    {
++        std::lock_guard<std::mutex> lk(g_mtxdbg_mutex);
++        g_mtx_owner.erase((uintptr_t)host);
++    }
++    int ret = ::pthread_mutex_unlock(host);
+     return bionic::translate_errno_from_host(ret);
+ }
+ 
+@@ -531,6 +650,29 @@ pid_t shim::pthread_gettid_np(pthread_t thread) {
      return ret;
  }
  
@@ -128,7 +281,7 @@ index 1423466..7057704 100644
  void shim::add_pthread_shimmed_symbols(std::vector<shimmed_symbol> &list) {
      list.insert(list.end(), {
          {"pthread_create", pthread_create},
-@@ -539,6 +563,7 @@ void shim::add_pthread_shimmed_symbols(std::vector<shimmed_symbol> &list) {
+@@ -539,6 +681,7 @@ void shim::add_pthread_shimmed_symbols(std::vector<shimmed_symbol> &list) {
          {"pthread_join", ::pthread_join},
          {"pthread_detach", ::pthread_detach},
          {"pthread_kill", ::pthread_kill},

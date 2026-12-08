@@ -437,13 +437,15 @@ CocoaGameWindow::CocoaGameWindow(std::string const& title, int width, int height
         [view setWantsLayer:YES];                 // 顺序很重要：必须先 wantsLayer
         CAMetalLayer* layer = [CAMetalLayer layer];
         layer.opaque = YES;
-        layer.framebufferOnly = NO;   // Metal 后端做最终呈现/blit 时需要可写
+        layer.framebufferOnly = YES;
         layer.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
         NSRect bounds = [view bounds];
         layer.frame = bounds;
         CGFloat scale = [win backingScaleFactor];
         layer.contentsScale = scale;
         layer.drawableSize = CGSizeMake(bounds.size.width * scale, bounds.size.height * scale);
+        // 限制 in-flight drawable 数量，降低池耗尽后 nextDrawable 永久阻塞的风险
+        @try { [layer setValue:@3 forKey:@"maximumDrawableCount"]; } @catch (NSException* e) { }
         [view setLayer:layer];
 
         [win makeFirstResponder:view];
@@ -709,6 +711,15 @@ void CocoaGameWindow::makeCurrent(bool c) {
 
     if (!c) {
         eglMakeCurrent((EGLDisplay)eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        return;
+    }
+
+    // MCPE_SINGLE_CTX=1：所有线程共用同一个上下文（对照实验，排除多上下文死锁）
+    static int singleCtx = -1;
+    if (singleCtx < 0) singleCtx = getenv("MCPE_SINGLE_CTX") ? 1 : 0;
+    if (singleCtx) {
+        eglMakeCurrent((EGLDisplay)eglDisplay, (EGLSurface)eglSurface,
+                       (EGLSurface)eglSurface, (EGLContext)eglContext);
         return;
     }
 
@@ -1019,7 +1030,9 @@ void CocoaGameWindow::swapBuffers() {
         int w = 0, h = 0;
         getWindowSize(w, h);
 
-        if (c.ready && gameFbo > 0 && vw > 0 && vh > 0 && w > 0 && h > 0 &&
+        static int noComp = -1;
+        if (noComp < 0) noComp = getenv("MCPE_NO_COMPOSE") ? 1 : 0;
+        if (!noComp && c.ready && gameFbo > 0 && vw > 0 && vh > 0 && w > 0 && h > 0 &&
             c.pGenFramebuffers && c.pGenTextures && c.pBindFramebuffer &&
             c.pFramebufferTexture2D && c.pTexImage2D && c.pBlitFramebuffer) {
 
