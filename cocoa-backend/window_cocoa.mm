@@ -348,6 +348,8 @@ CocoaGameWindow::CocoaGameWindow(std::string const& title, int width, int height
     : GameWindow(title, width, height, api),
       title(title), width(width), height(height), graphicsApi(api) {
 
+    pthread_threadid_np(nullptr, &mainThreadId);   // 记录主线程，其他线程各建共享上下文
+
     @autoreleasepool {
         [NSApplication sharedApplication];
         // 非 bundle 可执行文件默认是 prohibited 策略，窗口不会前置、也没有 Dock 图标
@@ -656,9 +658,43 @@ void CocoaGameWindow::destroyEgl() {
 
 void CocoaGameWindow::makeCurrent(bool c) {
     if (!eglDisplay) return;
-    std::lock_guard<std::recursive_mutex> lock(eglMutex);   // 渲染线程与主线程可能并发切换
-    if (c) eglMakeCurrent((EGLDisplay)eglDisplay, (EGLSurface)eglSurface, (EGLSurface)eglSurface, (EGLContext)eglContext);
-    else eglMakeCurrent((EGLDisplay)eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    std::lock_guard<std::recursive_mutex> lock(eglMutex);
+
+    uint64_t tid = 0;
+    pthread_threadid_np(nullptr, &tid);
+
+    if (!c) {
+        eglMakeCurrent((EGLDisplay)eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        return;
+    }
+
+    EGLContext ctx = EGL_NO_CONTEXT;
+    auto it = threadContexts.find(tid);
+    if (it != threadContexts.end()) {
+        ctx = (EGLContext)it->second;
+    } else {
+        // 主线程直接用初始上下文；渲染线程各建一个与主上下文共享资源的上下文
+        if (tid == mainThreadId) {
+            ctx = (EGLContext)eglContext;
+        } else {
+            const EGLint ctxAttribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+            ctx = eglCreateContext((EGLDisplay)eglDisplay, (EGLConfig)eglConfig,
+                                   (EGLContext)eglContext, ctxAttribs);
+            if (ctx == EGL_NO_CONTEXT) {
+                fprintf(stderr, "CocoaGL: share context create failed 0x%x tid=%llu\n",
+                        eglGetError(), (unsigned long long)tid);
+                ctx = (EGLContext)eglContext;   // 退化为共享同一上下文
+            } else {
+                fprintf(stderr, "CocoaGL: created share context for tid=%llu\n", (unsigned long long)tid);
+            }
+        }
+        threadContexts[tid] = (void*)ctx;
+    }
+
+    if (!eglMakeCurrent((EGLDisplay)eglDisplay, (EGLSurface)eglSurface,
+                        (EGLSurface)eglSurface, ctx)) {
+        fprintf(stderr, "CocoaGL: eglMakeCurrent failed 0x%x tid=%llu\n", eglGetError(), (unsigned long long)tid);
+    }
 }
 
 void CocoaGameWindow::setIcon(std::string const& iconPath) {

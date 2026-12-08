@@ -3,6 +3,7 @@
 #include <game_window.h>
 #include <string>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 // macOS 原生窗口后端：NSWindow + NSView + CAMetalLayer
@@ -57,7 +58,9 @@ private:
     std::string title;
     int width, height;
     GraphicsApi graphicsApi;
-    std::recursive_mutex eglMutex;   // 同一 EGL 上下文被多线程并发的串行化保护
+    std::recursive_mutex eglMutex;
+    std::unordered_map<unsigned long long, void*> threadContexts;  // 线程 → 共享上下文
+    unsigned long long mainThreadId = 0;   // 同一 EGL 上下文被多线程并发的串行化保护
 
     void* nsWindow = nullptr;     // NSWindow*
     void* nsView = nullptr;       // ContentView*
