@@ -11,6 +11,7 @@
 extern "C" int mcpe_last_offscreen_fbo();
 extern "C" int mcpe_last_offscreen_viewport(int idx);
 extern "C" unsigned int mcpe_last_offscreen_texture();
+extern "C" unsigned int mcpe_fbo_texture(int fbo);
 #import <QuartzCore/CAMetalLayer.h>
 #import <CoreGraphics/CGEventSource.h>
 #import <CoreGraphics/CGColor.h>
@@ -920,6 +921,7 @@ void CocoaGameWindow::swapBuffers() {
             void (*pTexImage2D)(unsigned int, int, int, int, int, int, unsigned int, unsigned int, const void*) = nullptr;
             void (*pTexParameteri)(unsigned int, unsigned int, int) = nullptr;
             void (*pBlitFramebuffer)(int,int,int,int,int,int,int,int,unsigned int,unsigned int) = nullptr;
+            void (*pGetFBAttach)(unsigned int, unsigned int, unsigned int, int*) = nullptr;
             unsigned int myFbo = 0, myTex = 0;
             int myW = 0, myH = 0;
         };
@@ -955,6 +957,7 @@ void CocoaGameWindow::swapBuffers() {
             c.pTexImage2D = (void (*)(unsigned int, int, int, int, int, int, unsigned int, unsigned int, const void*))proc("glTexImage2D");
             c.pTexParameteri = (void (*)(unsigned int, unsigned int, int))proc("glTexParameteri");
             c.pBlitFramebuffer = (void (*)(int,int,int,int,int,int,int,int,unsigned int,unsigned int))proc("glBlitFramebuffer");
+            c.pGetFBAttach = (void (*)(unsigned int, unsigned int, unsigned int, int*))proc("glGetFramebufferAttachmentParameteriv");
 
             const char* vs =
                 "attribute vec2 aPos; attribute vec2 aUV; varying vec2 vUV;\n"
@@ -1030,12 +1033,10 @@ void CocoaGameWindow::swapBuffers() {
                 fprintf(stderr, "CocoaGL: compositor target %dx%d fbo=%u tex=%u\n", w, h, c.myFbo, c.myTex);
             }
 
-            // 1) GPU 拷贝：游戏 FBO -> 我们的 FBO（按窗口像素缩放）
-            c.pBindFramebuffer(0x8CA8 /*READ*/, (unsigned int)gameFbo);
-            c.pBindFramebuffer(0x8CA9 /*DRAW*/, c.myFbo);
-            c.pBlitFramebuffer(0, 0, vw, vh, 0, 0, w, h, 0x4000, 0x2600);
+            // 1) 从 FBO→纹理映射表取该 FBO 的颜色纹理
+            unsigned int texObj = mcpe_fbo_texture(gameFbo);
 
-            // 2) 用我们的纹理画全屏四边形到默认帧缓冲
+            // 2) 用该纹理画全屏四边形到默认帧缓冲
             c.pBindFramebuffer(0x8D40, 0);
             if (c.pViewport) c.pViewport(0, 0, w, h);
             c.pUseProgram(c.prog);
@@ -1045,18 +1046,16 @@ void CocoaGameWindow::swapBuffers() {
             c.pEnableAttrib(1);
             c.pVertexAttrib(1, 2, 0x1406, 0, 16, (const void*)8);
             if (c.pActiveTexture) c.pActiveTexture(0x84C0);
-            c.pBindTexture(0x0DE1, c.myTex);
+            c.pBindTexture(0x0DE1, texObj ? texObj : c.myTex);
             if (c.pUniform1i) c.pUniform1i(c.uTex, 0);
             c.pDrawArrays(0x0005, 0, 4);
 
-            typedef void (*PFN_FINISH2)(void);
-            static PFN_FINISH2 pFinish2 = (PFN_FINISH2)(void*)eglGetProcAddress("glFinish");
-            if (pFinish2) pFinish2();
+            // 不再 glFinish：每帧强制同步会导致主线程卡死（转圈）
 
             composed2++;
             if (composed2 == 1 || composed2 % 120 == 0)
-                fprintf(stderr, "CocoaGL: composed copy fbo=%d (%dx%d -> %dx%d) #%llu\n",
-                        gameFbo, vw, vh, w, h, composed2);
+                fprintf(stderr, "CocoaGL: composed quad fbo=%d tex=%u (%dx%d -> %dx%d) #%llu\n",
+                        gameFbo, texObj, vw, vh, w, h, composed2);
         }
     }
 
