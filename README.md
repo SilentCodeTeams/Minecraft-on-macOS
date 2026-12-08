@@ -58,7 +58,8 @@ Minecraft 1.26.66 (APK)
 | Cocoa window backend (this repo) | works |
 | ANGLE built from source with Metal | works |
 | Game engine boot (1.26.66) | works — reaches the Microsoft signaling service |
-| Zero-copy presentation (Metal / IOSurface) | **in progress** |
+| Metal backend + FBO compositor presentation | works (image on screen) |
+| Dynamic window resize | works |
 | Gamepad / audio | pending |
 
 Rendering is the current blocker: the OpenGL/CGL backend renders off-screen, and the

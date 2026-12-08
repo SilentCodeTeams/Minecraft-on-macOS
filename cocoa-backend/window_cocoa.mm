@@ -6,6 +6,11 @@
 #import <IOSurface/IOSurface.h>
 #import <CoreFoundation/CoreFoundation.h>
 #include <dispatch/dispatch.h>
+
+// 由 mcpelauncher-core（minecraft_utils.cpp）提供：游戏最后渲染的离屏 FBO 及尺寸
+extern "C" int mcpe_last_offscreen_fbo();
+extern "C" int mcpe_last_offscreen_viewport(int idx);
+extern "C" unsigned int mcpe_last_offscreen_texture();
 #import <QuartzCore/CAMetalLayer.h>
 #import <CoreGraphics/CGEventSource.h>
 #import <CoreGraphics/CGColor.h>
@@ -832,8 +837,14 @@ std::vector<FullscreenMode> CocoaGameWindow::getFullscreenModes() {
 }
 
 void CocoaGameWindow::getWindowSize(int& w, int& h) const {
-    w = width;
-    h = height;
+    // 返回 backing 像素（Retina 下为点数的 2 倍）：游戏与合成器都应使用像素尺寸
+    CGFloat scale = 1.0;
+    if (nsView) {
+        NSView* v = (NSView*)nsView;
+        scale = v.window ? [v.window backingScaleFactor] : 1.0;
+    }
+    w = (int)(width * scale);
+    h = (int)(height * scale);
 }
 
 void CocoaGameWindow::setClipboardText(std::string const& text) {
@@ -857,6 +868,195 @@ void CocoaGameWindow::swapBuffers() {
             pthread_threadid_np(nullptr, &tid);
             fprintf(stderr, "CocoaGL: swap ctx=%p(ours=%p) drawSurface=%p(ours=%p) threadid=%llu\n",
                     (void*)cur, eglContext, (void*)curS, eglSurface, (unsigned long long)tid);
+        }
+    }
+
+    // ===== 合成器：把游戏离屏 FBO 的颜色纹理画成全屏四边形 =====
+    // ANGLE 的 Metal 窗口表面不允许作为 blit 目标，所以走正常绘制路径。
+    {
+        typedef unsigned int GLuint;
+        typedef int GLint;
+        typedef void (*PFN_UseProgram)(GLuint);
+        typedef GLuint (*PFN_CreateShader)(unsigned int);
+        typedef void (*PFN_ShaderSource)(GLuint, int, const char* const*, const int*);
+        typedef void (*PFN_CompileShader)(GLuint);
+        typedef GLuint (*PFN_CreateProgram)(void);
+        typedef void (*PFN_AttachShader)(GLuint, GLuint);
+        typedef void (*PFN_BindAttribLocation)(GLuint, GLuint, const char*);
+        typedef void (*PFN_LinkProgram)(GLuint);
+        typedef GLint (*PFN_GetAttribLocation)(GLuint, const char*);
+        typedef GLint (*PFN_GetUniformLocation)(GLuint, const char*);
+        typedef void (*PFN_GenBuffers)(int, GLuint*);
+        typedef void (*PFN_BindBuffer)(unsigned int, GLuint);
+        typedef void (*PFN_BufferData)(unsigned int, long, const void*, unsigned int);
+        typedef void (*PFN_EnableVertexAttribArray)(GLuint);
+        typedef void (*PFN_VertexAttribPointer)(GLuint, int, unsigned int, unsigned char, int, const void*);
+        typedef void (*PFN_ActiveTexture)(unsigned int);
+        typedef void (*PFN_BindTexture)(unsigned int, GLuint);
+        typedef void (*PFN_Uniform1i)(GLint, int);
+        typedef void (*PFN_DrawArrays)(unsigned int, int, int);
+        typedef void (*PFN_Viewport)(int, int, int, int);
+
+        struct Comp {
+            bool tried=false, ready=false;
+            GLuint prog=0, vbo=0;
+            GLint aPos=-1, aUV=-1, uTex=-1;
+            PFN_UseProgram pUseProgram=nullptr;
+            PFN_GenBuffers pGenBuffers=nullptr;
+            PFN_BindBuffer pBindBuffer=nullptr;
+            PFN_BufferData pBufferData=nullptr;
+            PFN_EnableVertexAttribArray pEnableAttrib=nullptr;
+            PFN_VertexAttribPointer pVertexAttrib=nullptr;
+            PFN_ActiveTexture pActiveTexture=nullptr;
+            PFN_BindTexture pBindTexture=nullptr;
+            PFN_Uniform1i pUniform1i=nullptr;
+            PFN_DrawArrays pDrawArrays=nullptr;
+            PFN_Viewport pViewport=nullptr;
+            // 自建 FBO + 纹理（用于接收游戏 FBO 的拷贝）
+            void (*pGenFramebuffers)(int, unsigned int*) = nullptr;
+            void (*pGenTextures)(int, unsigned int*) = nullptr;
+            void (*pBindFramebuffer)(unsigned int, unsigned int) = nullptr;
+            void (*pFramebufferTexture2D)(unsigned int, unsigned int, unsigned int, unsigned int, int) = nullptr;
+            void (*pTexImage2D)(unsigned int, int, int, int, int, int, unsigned int, unsigned int, const void*) = nullptr;
+            void (*pTexParameteri)(unsigned int, unsigned int, int) = nullptr;
+            void (*pBlitFramebuffer)(int,int,int,int,int,int,int,int,unsigned int,unsigned int) = nullptr;
+            unsigned int myFbo = 0, myTex = 0;
+            int myW = 0, myH = 0;
+        };
+        static Comp c;
+
+        if (!c.tried) {
+            c.tried = true;
+            auto proc = [](const char* n) { return (void*)eglGetProcAddress(n); };
+            auto pCreateShader = (PFN_CreateShader)proc("glCreateShader");
+            auto pShaderSource = (PFN_ShaderSource)proc("glShaderSource");
+            auto pCompileShader = (PFN_CompileShader)proc("glCompileShader");
+            auto pCreateProgram = (PFN_CreateProgram)proc("glCreateProgram");
+            auto pAttachShader = (PFN_AttachShader)proc("glAttachShader");
+            auto pBindAttrib = (PFN_BindAttribLocation)proc("glBindAttribLocation");
+            auto pLinkProgram = (PFN_LinkProgram)proc("glLinkProgram");
+            auto pGetAttrib = (PFN_GetAttribLocation)proc("glGetAttribLocation");
+            auto pGetUniform = (PFN_GetUniformLocation)proc("glGetUniformLocation");
+            c.pUseProgram = (PFN_UseProgram)proc("glUseProgram");
+            c.pGenBuffers = (PFN_GenBuffers)proc("glGenBuffers");
+            c.pBindBuffer = (PFN_BindBuffer)proc("glBindBuffer");
+            c.pBufferData = (PFN_BufferData)proc("glBufferData");
+            c.pEnableAttrib = (PFN_EnableVertexAttribArray)proc("glEnableVertexAttribArray");
+            c.pVertexAttrib = (PFN_VertexAttribPointer)proc("glVertexAttribPointer");
+            c.pActiveTexture = (PFN_ActiveTexture)proc("glActiveTexture");
+            c.pBindTexture = (PFN_BindTexture)proc("glBindTexture");
+            c.pUniform1i = (PFN_Uniform1i)proc("glUniform1i");
+            c.pDrawArrays = (PFN_DrawArrays)proc("glDrawArrays");
+            c.pViewport = (PFN_Viewport)proc("glViewport");
+            c.pGenFramebuffers = (void (*)(int, unsigned int*))proc("glGenFramebuffers");
+            c.pGenTextures = (void (*)(int, unsigned int*))proc("glGenTextures");
+            c.pBindFramebuffer = (void (*)(unsigned int, unsigned int))proc("glBindFramebuffer");
+            c.pFramebufferTexture2D = (void (*)(unsigned int, unsigned int, unsigned int, unsigned int, int))proc("glFramebufferTexture2D");
+            c.pTexImage2D = (void (*)(unsigned int, int, int, int, int, int, unsigned int, unsigned int, const void*))proc("glTexImage2D");
+            c.pTexParameteri = (void (*)(unsigned int, unsigned int, int))proc("glTexParameteri");
+            c.pBlitFramebuffer = (void (*)(int,int,int,int,int,int,int,int,unsigned int,unsigned int))proc("glBlitFramebuffer");
+
+            const char* vs =
+                "attribute vec2 aPos; attribute vec2 aUV; varying vec2 vUV;\n"
+                "void main(){ vUV = aUV; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+            const char* fs =
+                "precision mediump float; varying vec2 vUV; uniform sampler2D uTex;\n"
+                "void main(){ gl_FragColor = texture2D(uTex, vUV); }\n";
+
+            if (pCreateShader && pShaderSource && pCompileShader && pCreateProgram &&
+                pAttachShader && pLinkProgram && c.pUseProgram && c.pGenBuffers &&
+                c.pBufferData && c.pDrawArrays) {
+                GLuint vsh = pCreateShader(0x8B31 /*VERTEX_SHADER*/);
+                pShaderSource(vsh, 1, &vs, nullptr);
+                pCompileShader(vsh);
+                GLuint fsh = pCreateShader(0x8B30 /*FRAGMENT_SHADER*/);
+                pShaderSource(fsh, 1, &fs, nullptr);
+                pCompileShader(fsh);
+                c.prog = pCreateProgram();
+                pAttachShader(c.prog, vsh);
+                pAttachShader(c.prog, fsh);
+                if (pBindAttrib) { pBindAttrib(c.prog, 0, "aPos"); pBindAttrib(c.prog, 1, "aUV"); }
+                pLinkProgram(c.prog);
+                c.aPos = pGetAttrib ? pGetAttrib(c.prog, "aPos") : 0;
+                c.aUV = pGetAttrib ? pGetAttrib(c.prog, "aUV") : 1;
+                c.uTex = pGetUniform ? pGetUniform(c.prog, "uTex") : 0;
+
+                c.pGenBuffers(1, &c.vbo);
+                c.pBindBuffer(0x8892 /*ARRAY_BUFFER*/, c.vbo);
+                // 全屏四边形：位置 + UV（UV 上下翻转，GL 纹理原点在左下）
+                // 注意 UV 方向：GL 纹理原点在左下，屏幕坐标向上，故 V 反向
+                static const float verts[] = {
+                    -1.0f, -1.0f, 0.0f, 1.0f,
+                     1.0f, -1.0f, 1.0f, 1.0f,
+                    -1.0f,  1.0f, 0.0f, 0.0f,
+                     1.0f,  1.0f, 1.0f, 0.0f,
+                };
+                c.pBufferData(0x8892, (long)sizeof(verts), verts, 0x88E4 /*STATIC_DRAW*/);
+                c.ready = true;
+                fprintf(stderr, "CocoaGL: compositor program ready (prog=%u)\n", c.prog);
+            } else {
+                fprintf(stderr, "CocoaGL: compositor GL functions missing\n");
+            }
+        }
+
+        int gameFbo = mcpe_last_offscreen_fbo();
+        int vw = mcpe_last_offscreen_viewport(2);
+        int vh = mcpe_last_offscreen_viewport(3);
+        static unsigned long long composed2 = 0;
+
+        int w = 0, h = 0;
+        getWindowSize(w, h);
+
+        if (c.ready && gameFbo > 0 && vw > 0 && vh > 0 && w > 0 && h > 0 &&
+            c.pGenFramebuffers && c.pGenTextures && c.pBindFramebuffer &&
+            c.pFramebufferTexture2D && c.pTexImage2D && c.pBlitFramebuffer) {
+
+            // 自建接收用的 FBO/纹理（尺寸变化时重建）
+            if (c.myFbo == 0 || c.myW != w || c.myH != h) {
+                if (c.myFbo) { unsigned int f = c.myFbo; /* 简化：不删除，避免函数指针缺失 */ (void)f; }
+                c.pGenTextures(1, &c.myTex);
+                c.pBindTexture(0x0DE1, c.myTex);
+                if (c.pTexParameteri) {
+                    c.pTexParameteri(0x0DE1, 0x2801 /*MIN_FILTER*/, 0x2601 /*LINEAR*/);
+                    c.pTexParameteri(0x0DE1, 0x2800 /*MAG_FILTER*/, 0x2601);
+                    c.pTexParameteri(0x0DE1, 0x2802 /*WRAP_S*/, 0x812F /*CLAMP_TO_EDGE*/);
+                    c.pTexParameteri(0x0DE1, 0x2803 /*WRAP_T*/, 0x812F);
+                }
+                c.pTexImage2D(0x0DE1, 0, 0x1908 /*RGBA*/, w, h, 0, 0x1908, 0x1401, nullptr);
+                c.pGenFramebuffers(1, &c.myFbo);
+                c.pBindFramebuffer(0x8D40, c.myFbo);
+                c.pFramebufferTexture2D(0x8D40, 0x8CE0, 0x0DE1, c.myTex, 0);
+                c.myW = w; c.myH = h;
+                fprintf(stderr, "CocoaGL: compositor target %dx%d fbo=%u tex=%u\n", w, h, c.myFbo, c.myTex);
+            }
+
+            // 1) GPU 拷贝：游戏 FBO -> 我们的 FBO（按窗口像素缩放）
+            c.pBindFramebuffer(0x8CA8 /*READ*/, (unsigned int)gameFbo);
+            c.pBindFramebuffer(0x8CA9 /*DRAW*/, c.myFbo);
+            c.pBlitFramebuffer(0, 0, vw, vh, 0, 0, w, h, 0x4000, 0x2600);
+
+            // 2) 用我们的纹理画全屏四边形到默认帧缓冲
+            c.pBindFramebuffer(0x8D40, 0);
+            if (c.pViewport) c.pViewport(0, 0, w, h);
+            c.pUseProgram(c.prog);
+            c.pBindBuffer(0x8892, c.vbo);
+            c.pEnableAttrib(0);
+            c.pVertexAttrib(0, 2, 0x1406, 0, 16, (const void*)0);
+            c.pEnableAttrib(1);
+            c.pVertexAttrib(1, 2, 0x1406, 0, 16, (const void*)8);
+            if (c.pActiveTexture) c.pActiveTexture(0x84C0);
+            c.pBindTexture(0x0DE1, c.myTex);
+            if (c.pUniform1i) c.pUniform1i(c.uTex, 0);
+            c.pDrawArrays(0x0005, 0, 4);
+
+            typedef void (*PFN_FINISH2)(void);
+            static PFN_FINISH2 pFinish2 = (PFN_FINISH2)(void*)eglGetProcAddress("glFinish");
+            if (pFinish2) pFinish2();
+
+            composed2++;
+            if (composed2 == 1 || composed2 % 120 == 0)
+                fprintf(stderr, "CocoaGL: composed copy fbo=%d (%dx%d -> %dx%d) #%llu\n",
+                        gameFbo, vw, vh, w, h, composed2);
         }
     }
 
@@ -1003,8 +1203,14 @@ void CocoaGameWindow::stopTextInput() { textInputActive = false; }
 void CocoaGameWindow::handleClose() { close(); }
 
 void CocoaGameWindow::handleResize(int w, int h) {
+    if (w <= 0 || h <= 0) return;
     width = w; height = h;
-    onWindowSizeChanged(w, h);
+    // 1) 同步图层 drawable 尺寸（Metal 交换链跟着变）
+    handleDrawableSizeChanged();
+    // 2) 通知上层使用像素尺寸（游戏据此重建渲染目标）
+    int pw = w, ph = h;
+    getWindowSize(pw, ph);
+    onWindowSizeChanged(pw, ph);
 }
 
 void CocoaGameWindow::handleDrawableSizeChanged() {
@@ -1024,6 +1230,7 @@ void CocoaGameWindow::handleDrawableSizeChanged() {
                     layer.contentsScale = scale;
                     layer.frame = b;
                     layer.drawableSize = CGSizeMake(b.size.width * scale, b.size.height * scale);
+                    if (v.window) [v.window setContentMinSize:NSMakeSize(320, 240)];
                 }
             }
             width = (int)b.size.width;

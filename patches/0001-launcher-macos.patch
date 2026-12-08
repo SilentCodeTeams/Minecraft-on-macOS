@@ -25,6 +25,12 @@ diff --git a/mcpelauncher-client b/mcpelauncher-client
 @@ -1 +1 @@
 -Subproject commit 78904982c13d7bcec7af4b572b18cac83d930d31
 +Subproject commit 78904982c13d7bcec7af4b572b18cac83d930d31-dirty
+diff --git a/mcpelauncher-core b/mcpelauncher-core
+--- a/mcpelauncher-core
++++ b/mcpelauncher-core
+@@ -1 +1 @@
+-Subproject commit 8ada1e6c5dd182d2fafa598f964db7cdc4e18800
++Subproject commit 8ada1e6c5dd182d2fafa598f964db7cdc4e18800-dirty
 diff --git a/mcpelauncher-linker b/mcpelauncher-linker
 --- a/mcpelauncher-linker
 +++ b/mcpelauncher-linker
