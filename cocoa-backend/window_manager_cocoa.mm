@@ -4,22 +4,41 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <dlfcn.h>
+#include <cstring>
 #include <cstdio>
 
 // macOS: 直接从 ANGLE 的 libEGL/libGLESv2 取函数指针
 // eglGetProcAddress 在未初始化 display 时可能返回 null，因此加 dlsym 兜底
 typedef void* (*PFN_EGLGETPROCADDRESS)(const char*);
 
+
+// 兼容性 shim：Metal 后端会广告 GL_ANGLE_polygon_mode，游戏的工作线程可能在没有
+// 当前上下文的情况下调用它，导致落到 Apple libGL 的 glPolygonMode 并崩溃。
+// 这里做“有上下文才转发，无上下文则跳过”的安全处理。
+static void (*g_anglePolygonMode)(unsigned int, unsigned int) = nullptr;
+
+static void cocoa_polygon_mode_shim(unsigned int face, unsigned int mode) {
+    if (eglGetCurrentContext() == EGL_NO_CONTEXT) return;   // 该线程无上下文，安全跳过
+    if (g_anglePolygonMode) g_anglePolygonMode(face, mode);
+}
+
 static void* cocoa_proc_addr(const char* name) {
-    // 先走 EGL 的 proc address（同 libGLESv2 实例）
+    // 特例：多边形模式（见上方注释）
+    if (strcmp(name, "glPolygonMode") == 0) {
+        if (!g_anglePolygonMode) {
+            g_anglePolygonMode = (void (*)(unsigned int, unsigned int))eglGetProcAddress("glPolygonModeANGLE");
+            if (!g_anglePolygonMode) g_anglePolygonMode = (void (*)(unsigned int, unsigned int))eglGetProcAddress("glPolygonMode");
+        }
+        return (void*)cocoa_polygon_mode_shim;
+    }
+
+    // 1) ANGLE 自己的 eglGetProcAddress（最权威）
     void* p = (void*)eglGetProcAddress(name);
     if (p) return p;
 
-    // 再查已加载镜像的全局符号表（RTLD_DEFAULT 不会重复加载）
-    p = dlsym(RTLD_DEFAULT, name);
-    if (p) return p;
-
-    // 最后才按相对名 dlopen（与二进制链接名一致，避免绝对路径双份加载）
+    // 2) 直接从 ANGLE 的 libGLESv2 取符号
+    //    注意：必须在 RTLD_DEFAULT 之前！否则像 glPolygonMode 这类同名符号
+    //    会命中 Apple 的 libGL，在没有 CGL 上下文的渲染线程上直接崩溃。
     static void* gles_handle = nullptr;
     static bool tried = false;
     if (!tried) {
@@ -27,8 +46,13 @@ static void* cocoa_proc_addr(const char* name) {
         gles_handle = dlopen("libGLESv2.dylib", RTLD_LAZY | RTLD_LOCAL);
         if (!gles_handle) gles_handle = dlopen("@loader_path/../../Frameworks/libGLESv2.dylib", RTLD_LAZY | RTLD_LOCAL);
     }
-    if (gles_handle) return dlsym(gles_handle, name);
-    return nullptr;
+    if (gles_handle) {
+        p = dlsym(gles_handle, name);
+        if (p) return p;
+    }
+
+    // 3) 最后才查全局符号表（可能命中系统库）
+    return dlsym(RTLD_DEFAULT, name);
 }
 
 CocoaWindowManager::CocoaWindowManager() {

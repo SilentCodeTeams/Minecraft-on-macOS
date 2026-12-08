@@ -431,7 +431,7 @@ CocoaGameWindow::CocoaGameWindow(std::string const& title, int width, int height
         [view setWantsLayer:YES];                 // 顺序很重要：必须先 wantsLayer
         CAMetalLayer* layer = [CAMetalLayer layer];
         layer.opaque = YES;
-        layer.framebufferOnly = YES;
+        layer.framebufferOnly = NO;   // Metal 后端做最终呈现/blit 时需要可写
         layer.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
         NSRect bounds = [view bounds];
         layer.frame = bounds;
@@ -620,7 +620,11 @@ void CocoaGameWindow::initEgl() {
     }
 
     if (surf == EGL_NO_SURFACE) {
-        EGLNativeWindowType nativeWin = (EGLNativeWindowType)metalLayer;
+        const char* nativeKind = getenv("MCPE_METAL_NATIVE");
+        bool useView = (nativeKind && strcmp(nativeKind, "view") == 0);
+        EGLNativeWindowType nativeWin = useView ? (EGLNativeWindowType)nsView
+                                                : (EGLNativeWindowType)metalLayer;
+        if (useView) fprintf(stderr, "CocoaGL: using NSView as native window\n");
         const EGLint surfAttribs[] = { EGL_NONE };
         surf = eglCreateWindowSurface(dpy, cfg, nativeWin, surfAttribs);
         if (surf == EGL_NO_SURFACE) {
@@ -659,7 +663,7 @@ void CocoaGameWindow::initEgl() {
     // OpenGL/CGL 后端渲染到离屏，不会进 CAMetalLayer：
     // 换一个普通 CALayer 作为呈现目标，由 swapBuffers 回读填充
 
-    if ((wantReadback || iosurfaceMode) && (strcmp(usedPath, "eglGetDisplay") == 0 || strcmp(usedPath, "egl") == 0)) {
+    if (wantReadback || (iosurfaceMode && (strcmp(usedPath, "eglGetDisplay") == 0 || strcmp(usedPath, "egl") == 0))) {
         readbackMode = wantReadback && !iosurfaceMode;
         void (^setupLayer)(void) = ^{
             @autoreleasepool {
@@ -741,6 +745,21 @@ void CocoaGameWindow::setIcon(std::string const& iconPath) {
 void CocoaGameWindow::show() {
     if (!eglDisplay) initEgl();
     @autoreleasepool {
+        // 视图进入窗口后，确认 CAMetalLayer 仍是它的图层（AppKit 可能替换过）
+        if (!readbackMode && !iosurfaceMode && metalLayer) {
+            NSView* v = (NSView*)nsView;
+            CAMetalLayer* l = (CAMetalLayer*)metalLayer;
+            if (v.layer != l) {
+                [v setWantsLayer:YES];
+                [v setLayer:l];
+                fprintf(stderr, "CocoaGL: re-attached CAMetalLayer in show()\n");
+            }
+            NSRect b = [v bounds];
+            CGFloat scale = v.window ? [v.window backingScaleFactor] : 1.0;
+            l.frame = b;
+            l.contentsScale = scale;
+            l.drawableSize = CGSizeMake(b.size.width * scale, b.size.height * scale);
+        }
         NSWindow* win = (NSWindow*)nsWindow;
         [win makeKeyAndOrderFront:nil];
         [win orderFrontRegardless];
@@ -946,6 +965,19 @@ void CocoaGameWindow::swapBuffers() {
     static bool persisted = false;
     frames++;
     if (!ok) failCount++;
+    if (frames == 120) {
+        @autoreleasepool {
+            NSView* v = (NSView*)nsView;
+            CAMetalLayer* l = (CAMetalLayer*)metalLayer;
+            CALayer* cur = v.layer;
+            CALayer* present = (CALayer*)presentLayer;
+            fprintf(stderr, "CocoaGL: layerself view=%p view.layer=%p metal=%p present=%p super=%p win=%p size=%.0fx%.0f drawable=%.0fx%.0f hidden=%d\n",
+                    v, cur, l, present, l ? l.superlayer : nullptr, v.window,
+                    (double)v.bounds.size.width, (double)v.bounds.size.height,
+                    l ? (double)l.drawableSize.width : 0.0, l ? (double)l.drawableSize.height : 0.0,
+                    l ? (int)l.hidden : -1);
+        }
+    }
     if (!persisted && frames >= 120 && !usedBackend.empty()) {
         persisted = true;
         saveBackend(usedBackend);
