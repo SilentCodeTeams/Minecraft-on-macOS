@@ -1,0 +1,40 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 069b367..2fd0ece 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -105,7 +105,9 @@ if (BUILD_CLIENT)
+     endif()
+     if (GAMEWINDOW_SYSTEM STREQUAL "EGLUT")
+         add_subdirectory(eglut)
+-        add_subdirectory(linux-gamepad)
++        if (NOT APPLE)
++            add_subdirectory(linux-gamepad)
++        endif()
+     elseif (GAMEWINDOW_SYSTEM STREQUAL "GLFW")
+         include(ext/glfw.cmake)
+     endif()
+diff --git a/eglut b/eglut
+--- a/eglut
++++ b/eglut
+@@ -1 +1 @@
+-Subproject commit c786200d744d02156ce02f70384784c942bc68bc
++Subproject commit c786200d744d02156ce02f70384784c942bc68bc-dirty
+diff --git a/mcpelauncher-client b/mcpelauncher-client
+--- a/mcpelauncher-client
++++ b/mcpelauncher-client
+@@ -1 +1 @@
+-Subproject commit 78904982c13d7bcec7af4b572b18cac83d930d31
++Subproject commit 78904982c13d7bcec7af4b572b18cac83d930d31-dirty
+diff --git a/mcpelauncher-linker b/mcpelauncher-linker
+--- a/mcpelauncher-linker
++++ b/mcpelauncher-linker
+@@ -1 +1 @@
+-Subproject commit 1ac3ea6c1cf4f73a84d73f0bff510fba94a7d0f2
++Subproject commit 1ac3ea6c1cf4f73a84d73f0bff510fba94a7d0f2-dirty
+diff --git a/sdl3 b/sdl3
+index 483e79b..7f3ae3d 160000
+--- a/sdl3
++++ b/sdl3
+@@ -1 +1 @@
+-Subproject commit 483e79bf82fa9cbfcc7f35457c2f92817529d0e9
++Subproject commit 7f3ae3d57459e59943a4ecfefc8f6277ec6bf540

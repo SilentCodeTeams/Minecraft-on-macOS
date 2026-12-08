@@ -1,0 +1,138 @@
+diff --git a/src/common.cpp b/src/common.cpp
+index 82196aa..3395831 100644
+--- a/src/common.cpp
++++ b/src/common.cpp
+@@ -1,5 +1,6 @@
+ #include "no-fortify.h"
+ #include <libc_shim.h>
++#include <dlfcn.h>
+ 
+ #include <log.h>
+ #include <stdexcept>
+@@ -1155,6 +1156,71 @@ void shim::add_misc_shimmed_symbols(std::vector<shim::shimmed_symbol> &list) {
+     });
+ }
+ 
++
++// ---------------------------------------------------------------------------
++// 1.21.73 -> 1.26.66 期间 Minecraft 新引用了一批 libc 符号。
++// 这些函数在 bionic 与 Darwin 上 ABI 一致（标量参数/返回值），
++// 因此直接从宿主 libSystem 转发，避免逐个手写 shim。
++// ---------------------------------------------------------------------------
++static void add_host_forward_symbols(std::vector<shim::shimmed_symbol> &list) {
++    static const char *names[] = {
++        // stdlib
++        "ldiv", "lldiv", "div", "imaxdiv", "abs", "labs", "llabs",
++        "reallocarray", "posix_memalign", "aligned_alloc",
++        "strtof", "strtod", "strtold", "strtol", "strtoul", "strtoll", "strtoull",
++        "atoi", "atol", "atoll", "atof",
++        "qsort", "bsearch",
++        "getenv", "setenv", "unsetenv", "putenv",
++        "rand", "srand", "random", "srandom",
++        // string
++        "memmem", "strchrnul", "strndup", "strnlen", "stpcpy", "stpncpy",
++        "strdup", "strcat", "strncat", "strcpy", "strncpy", "strcmp", "strncmp",
++        "strchr", "strrchr", "strstr", "strcasestr", "strspn", "strcspn", "strpbrk",
++        "strtok", "strtok_r", "strsep", "strcoll", "strxfrm",
++        "memset", "memcpy", "memmove", "memcmp", "memchr", "memrchr",
++        "wcpcpy", "wcpncpy", "wcslen", "wcscpy", "wcscat", "wcscmp", "wcsncmp",
++        "wcschr", "wcsrchr", "wcsstr", "wmemcpy", "wmemset", "wmemcmp",
++        "mbrtowc", "wcrtomb", "mbsrtowcs", "wcsrtombs", "mbrlen",
++        // ctype / locale
++        "tolower", "toupper", "isalnum", "isalpha", "isdigit", "isspace",
++        "islower", "isupper", "ispunct", "isxdigit", "isblank", "iscntrl", "isgraph", "isprint",
++        "towlower", "towupper", "iswalpha", "iswdigit", "iswspace", "iswupper", "iswlower",
++        "seltocale_placeholder",
++        "localeconv", "nl_langinfo", "setlocale",
++        // io
++        "getline", "getdelim", "fgetln", "fileno", "fdopen", "popen", "pclose",
++        "fseeko", "ftello", "fseeko64", "ftello64", "fflush", "setvbuf",
++        // signal / time
++        "sigemptyset", "sigfillset", "sigaddset", "sigdelset", "sigismember",
++                "localtime_r", "gmtime_r", "strftime", "strptime", "tzset", "timegm",
++        // math
++        "sqrtf", "sqrt", "powf", "pow", "fmodf", "fmod", "floorf", "floor",
++        "ceilf", "ceil", "roundf", "round", "sinf", "sin", "cosf", "cos",
++        "tanf", "tan", "atan2f", "atan2", "expf", "exp", "logf", "log",
++        "log10f", "log10", "log2f", "log2", "fabsf", "fabs", "fminf", "fmin",
++        "fmaxf", "fmax", "hypotf", "hypot", "cbrtf", "cbrt", "truncf", "trunc",
++        // misc
++        "ffsl", "ffsll", "iconv_open", "iconv", "iconv_close",
++        "sysconf", "getpagesize", "sched_yield", "getpid", "gettid_placeholder",
++        nullptr
++    };
++
++    for (int i = 0; names[i] != nullptr; i++) {
++        const char *n = names[i];
++        // 已有专用 shim 的符号绝不覆盖（如 clock_gettime 需要 bionic/darwin 语义转换）
++        bool already = false;
++        for (auto &e : list) {
++            if (e.name && std::strcmp(e.name, n) == 0) { already = true; break; }
++        }
++        if (already) continue;
++
++        void *p = dlsym(RTLD_DEFAULT, n);
++        if (p != nullptr) {
++            list.push_back(shim::shimmed_symbol(n, p));
++        }
++    }
++}
++
+ std::vector<shimmed_symbol> shim::get_shimmed_symbols() {
+     std::vector<shimmed_symbol> ret;
+     add_common_shimmed_symbols(ret);
+@@ -1191,5 +1257,6 @@ std::vector<shimmed_symbol> shim::get_shimmed_symbols() {
+     add_fnmatch_shimmed_symbols(ret);
+     add_socket_shimmed_symbols(ret);
+     add_statvfs_shimmed_symbols(ret);
++    add_host_forward_symbols(ret);
+     return ret;
+ }
+diff --git a/src/pthreads.cpp b/src/pthreads.cpp
+index 1423466..7057704 100644
+--- a/src/pthreads.cpp
++++ b/src/pthreads.cpp
+@@ -1,4 +1,5 @@
+ #include <atomic>
++#include <cstring>
+ #include <cerrno>
+ #include <stdexcept>
+ #include <thread>
+@@ -531,6 +532,29 @@ pid_t shim::pthread_gettid_np(pthread_t thread) {
+     return ret;
+ }
+ 
++// bionic 的 sigset_t 为 64 位，Darwin 为 32 位，这里做位宽适配后再转发
++static int shim_pthread_sigmask(int how, const void* set, void* oset) {
++    sigset_t hset, hoset;
++    const sigset_t* ps = nullptr;
++    sigset_t* po = nullptr;
++    const size_t n = sizeof(sigset_t) < 8 ? sizeof(sigset_t) : 8;
++    if (set) {
++        std::memset(&hset, 0, sizeof(hset));
++        std::memcpy(&hset, set, n);
++        ps = &hset;
++    }
++    if (oset) {
++        std::memset(&hoset, 0, sizeof(hoset));
++        po = &hoset;
++    }
++    int ret = ::pthread_sigmask(how, ps, po);
++    if (oset) {
++        std::memset(oset, 0, 8);
++        std::memcpy(oset, &hoset, n);
++    }
++    return ret;
++}
++
+ void shim::add_pthread_shimmed_symbols(std::vector<shimmed_symbol> &list) {
+     list.insert(list.end(), {
+         {"pthread_create", pthread_create},
+@@ -539,6 +563,7 @@ void shim::add_pthread_shimmed_symbols(std::vector<shimmed_symbol> &list) {
+         {"pthread_join", ::pthread_join},
+         {"pthread_detach", ::pthread_detach},
+         {"pthread_kill", ::pthread_kill},
++        {"pthread_sigmask", shim_pthread_sigmask},
+         {"pthread_self", ::pthread_self},
+         {"pthread_atfork", ::pthread_atfork},
+         {"pthread_setschedparam", pthread_setschedparam},

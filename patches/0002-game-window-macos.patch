@@ -1,0 +1,106 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index bc6774f..ab1e2df 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -14,8 +14,22 @@ add_library(gamewindow ${GAMEWINDOW_SOURCES})
+ target_include_directories(gamewindow PUBLIC include/)
+ 
+ if (GAMEWINDOW_SYSTEM STREQUAL "EGLUT")
+-    target_sources(gamewindow PRIVATE ${GAMEWINDOW_SOURCES_EGLUT} ${GAMEWINDOW_SOURCES_LINUX_GAMEPAD})
+-    target_link_libraries(gamewindow PUBLIC eglut linux-gamepad)
++    if (APPLE)
++        # macOS: evdev/udev 不可用，只用 linux-gamepad 中不依赖 udev 的部分
++        target_sources(gamewindow PRIVATE ${GAMEWINDOW_SOURCES_EGLUT}
++            src/window_with_linux_gamepad.cpp src/window_with_linux_gamepad.h
++            src/joystick_manager_linux_gamepad_macos.cpp
++            ${CMAKE_SOURCE_DIR}/linux-gamepad/src/gamepad.cpp
++            ${CMAKE_SOURCE_DIR}/linux-gamepad/src/gamepad_mapping.cpp
++            ${CMAKE_SOURCE_DIR}/linux-gamepad/src/gamepad_manager.cpp)
++        target_link_libraries(gamewindow PUBLIC eglut "-framework AppKit" "-framework CoreServices")
++        target_include_directories(gamewindow PRIVATE
++            ${CMAKE_SOURCE_DIR}/linux-gamepad/include
++            /opt/X11/include)
++    else()
++        target_sources(gamewindow PRIVATE ${GAMEWINDOW_SOURCES_EGLUT} ${GAMEWINDOW_SOURCES_LINUX_GAMEPAD})
++        target_link_libraries(gamewindow PUBLIC eglut linux-gamepad)
++    endif()
+ elseif (GAMEWINDOW_SYSTEM STREQUAL "GLFW")
+     target_sources(gamewindow PRIVATE ${GAMEWINDOW_SOURCES_GLFW})
+     target_link_libraries(gamewindow PUBLIC glfw3)
+@@ -24,6 +38,21 @@ elseif (GAMEWINDOW_SYSTEM STREQUAL "GLFW")
+         target_link_libraries(gamewindow PUBLIC eglut linux-gamepad)
+         target_compile_definitions(gamewindow PRIVATE FALLBACK_EGLUT)
+     endif()
++elseif (GAMEWINDOW_SYSTEM STREQUAL "COCOA")
++    # macOS 原生后端：NSWindow + CAMetalLayer（ANGLE 在 macOS 只接受 CAMetalLayer）
++    target_sources(gamewindow PRIVATE
++        src/window_cocoa.mm src/window_cocoa.h
++        src/window_manager_cocoa.mm src/window_manager_cocoa.h)
++    if (NOT EGL_LIBRARY)
++        set(EGL_LIBRARY "/opt/homebrew/lib/libEGL.dylib")
++    endif()
++    target_link_libraries(gamewindow PUBLIC
++        ${EGL_LIBRARY}
++        "-framework Cocoa" "-framework AppKit" "-framework QuartzCore"
++        "-framework Metal" "-framework CoreGraphics" "-framework CoreVideo"
++        "-framework IOSurface")
++    target_include_directories(gamewindow PRIVATE /opt/homebrew/include)
++    target_compile_definitions(gamewindow PRIVATE GAMEWINDOW_COCOA=1)
+ elseif (GAMEWINDOW_SYSTEM STREQUAL "SDL3")
+     target_sources(gamewindow PRIVATE ${GAMEWINDOW_SOURCES_SDL3})
+     target_link_libraries(gamewindow PRIVATE SDL3::SDL3)
+diff --git a/src/window_manager_eglut.cpp b/src/window_manager_eglut.cpp
+index 60f36ae..b6a587c 100644
+--- a/src/window_manager_eglut.cpp
++++ b/src/window_manager_eglut.cpp
+@@ -1,11 +1,14 @@
+ #define EGLUT_NO_X11_INCLUDE
+ #include "window_manager_eglut.h"
++#include <dlfcn.h>
+ #include "window_eglut.h"
+ #include "joystick_manager_linux_gamepad.h"
+ #include <eglut.h>
+ #include <eglut_x11.h>
+ #include <unistd.h>
+-#ifndef __FreeBSD__
++#if defined(__APPLE__)
++#include <limits.h>
++#elif !defined(__FreeBSD__)
+ #include <linux/limits.h>
+ #endif
+ #include <libgen.h>
+@@ -21,8 +24,33 @@ EGLUTWindowManager::EGLUTWindowManager() {
+     eglutInit(0, nullptr); // the args aren't really required and are troublesome to pass with this system
+ }
+ 
++// 先试 EGL 的 eglGetProcAddress，失败则直接从 libGLESv2 dlsym
++typedef void* (*PFNEGLGETPROCADDRESSPROC_)(const char*);
++
++static void* eglut_proc_addr(const char* name) {
++    static PFNEGLGETPROCADDRESSPROC_ p_eglGetProcAddress = nullptr;
++    static bool tried_egl = false;
++    static void* gles_handle = nullptr;
++
++    if (!tried_egl) {
++        tried_egl = true;
++        void* egl_h = dlopen("/opt/homebrew/lib/libEGL.dylib", RTLD_LAZY | RTLD_LOCAL);
++        if (!egl_h) egl_h = dlopen("libEGL.dylib", RTLD_LAZY | RTLD_LOCAL);
++        if (egl_h) p_eglGetProcAddress = (PFNEGLGETPROCADDRESSPROC_)dlsym(egl_h, "eglGetProcAddress");
++        gles_handle = dlopen("/opt/homebrew/lib/libGLESv2.dylib", RTLD_LAZY | RTLD_LOCAL);
++        if (!gles_handle) gles_handle = dlopen("libGLESv2.dylib", RTLD_LAZY | RTLD_LOCAL);
++    }
++
++    if (p_eglGetProcAddress) {
++        void* p = p_eglGetProcAddress(name);
++        if (p) return p;
++    }
++    if (gles_handle) return dlsym(gles_handle, name);
++    return nullptr;
++}
++
+ GameWindowManager::ProcAddrFunc EGLUTWindowManager::getProcAddrFunc() {
+-    return (GameWindowManager::ProcAddrFunc) eglGetProcAddress;
++    return (GameWindowManager::ProcAddrFunc) eglut_proc_addr;
+ }
+ 
+ std::shared_ptr<GameWindow> EGLUTWindowManager::createWindow(const std::string& title, int width, int height,

@@ -1,0 +1,8 @@
+build/
+out/
+*.dmg
+*.app/
+game*/
+*.apk
+*.so
+*.dylib
