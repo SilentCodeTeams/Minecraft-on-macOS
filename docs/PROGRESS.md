@@ -159,3 +159,15 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
   4. 存储 full 的正确修法（现在是 supportsSizeQuery=false 绕过）
   5. onboarding 状态不持久（重启又出现 Welcome/Get started）
 - 用户把窗口改大到 1728x995（截图1666x960）
+
+
+## Round8-9: 鼠标转视角成功 + 语言持久化 + 世界重进
+
+- mouse look 修复: cursorDisabled 时 NSView mouseMoved 用 NSEvent deltaX/deltaY * backingScaleFactor → handleMouseMove(...,true) → WindowCallbacks::onMouseRelativePosition
+  → 用户确认：鼠标转视角映射成功
+- 语言/配置持久化：世界创建并玩过后，再重启→中文界面 + 存档（世界 1）都在 (onboarding 也不再出现)
+- supportsSizeQuery=false 后：local storage full 横幅消失；只剩「外部存储器」提示
+- 世界缩略图洋红 (missing texture) — 说明 world thumbnail 截图失败
+- **左下角整张 item/UI atlas** 仍在（in-game HUD，native Ore UI）; 尺寸随窗口大小/全屏变化（窗口小→atlas 更大；全屏→回左下角等比）；不在 hbui JS 里
+- 性能: 加载期间 CPU 582~670%, RSS ~1.7GB, 重进世界花了 ~1min+
+- 需要留意：我们大量调试打印/探针 (fbo-content-probe 每60帧 glReadPixels, THPC 每2s) 也费时
