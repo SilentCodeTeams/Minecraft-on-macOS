@@ -738,6 +738,20 @@ static const MceLangStr kMceLangStr[] = {
     { "ru", "ok", "ОК" },
     { "es", "ok", "OK" },
     { "it", "ok", "OK" },
+    { "zh-Hans", "tab_general", "通用" },
+    { "en", "tab_general", "General" },
+    { "zh-Hans", "tab_data", "数据" },
+    { "en", "tab_data", "Data" },
+    { "zh-Hans", "tab_about", "关于" },
+    { "en", "tab_about", "About" },
+    { "zh-Hans", "open_data_folder", "打开数据文件夹" },
+    { "en", "open_data_folder", "Open Data Folder" },
+    { "zh-Hans", "data_folder_desc", "存档、设置和日志都保存在这里：" },
+    { "en", "data_folder_desc", "Saves, settings and logs are stored here:" },
+    { "zh-Hans", "check_updates", "检查更新" },
+    { "en", "check_updates", "Check for Updates" },
+    { "zh-Hans", "report_issue", "报告问题" },
+    { "en", "report_issue", "Report an Issue" },
 };
 
 static const char* mceLangCode(void) {
@@ -984,25 +998,92 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
     }
 }
 
+static NSView* g_mceSettingsHolder = nil;
+
+- (void)selectSettingsPage:(id)sender {
+    NSInteger sel = [[(NSButton*)sender identifier] integerValue];
+    NSView* holder = g_mceSettingsHolder;
+    if (!holder) return;
+    NSArray* panes = holder.subviews;
+    for (NSUInteger k = 0; k < panes.count; k++)
+        [(NSView*)panes[k] setHidden:((NSInteger)k != sel)];
+}
+
+- (void)openDataFolder:(id)sender {
+    NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/MinecraftonmacOS"];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:dir]];
+}
+- (void)openReleases:(id)sender {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases"]];
+}
+- (void)openIssuesPage:(id)sender {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues"]];
+}
+
 - (void)showSettings:(id)sender {
-    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 520, 320)
-                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+    @try { [self showSettingsImpl:sender]; }
+    @catch (NSException* e) { fprintf(stderr, "SETEXC: %s | %s\n", [[e name] UTF8String], [[e reason] UTF8String]); }
+}
+- (void)showSettingsImpl:(id)sender {
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 640, 470)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                                                         NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView)
                                                 backing:NSBackingStoreBuffered defer:NO];
-    [w setTitle:mceL("settings_title")];
+    [w setTitle:@""];
+    [w setTitleVisibility:NSWindowTitleHidden];
+    [w setTitlebarAppearsTransparent:YES];
+    [w setMovableByWindowBackground:YES];
     [w setReleasedWhenClosed:NO];
     [w center];
 
-    NSStackView* st = [[NSStackView alloc] initWithFrame:NSMakeRect(20, 16, 480, 280)];
-    [st setOrientation:NSUserInterfaceLayoutOrientationVertical];
-    [st setAlignment:NSLayoutAttributeLeading];
-    [st setSpacing:8];
+    NSVisualEffectView* bg = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 640, 470)];
+    [bg setMaterial:NSVisualEffectMaterialUnderWindowBackground];
+    [bg setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
+    [bg setState:NSVisualEffectStateActive];
+    [w setContentView:bg];
 
-    NSStackView* langRow = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 480, 26)];
+    // 左侧 sidebar（vibrancy）
+    NSVisualEffectView* sidebar = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 150, 470)];
+    [sidebar setMaterial:NSVisualEffectMaterialSidebar];
+    [sidebar setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
+    [sidebar setState:NSVisualEffectStateActive];
+    [bg addSubview:sidebar];
+
+    NSStackView* sbStack = [[NSStackView alloc] initWithFrame:NSMakeRect(12, 62, 126, 300)];
+    [sbStack setOrientation:NSUserInterfaceLayoutOrientationVertical];
+    [sbStack setAlignment:NSLayoutAttributeLeading];
+    [sbStack setSpacing:2];
+    NSArray* tabTitles = @[mceL("tab_general"), mceL("tab_data"), mceL("tab_about")];
+    for (int k = 0; k < 3; k++) {
+        NSButton* b = [NSButton buttonWithTitle:tabTitles[k] target:self action:@selector(selectSettingsPage:)];
+        [b setBordered:NO];
+        [b setIdentifier:[NSString stringWithFormat:@"%d", k]];
+        [b setAlignment:NSTextAlignmentLeft];
+        [b setFont:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium]];
+        [b setContentTintColor:[NSColor labelColor]];
+        [sbStack addArrangedSubview:b];
+    }
+    [sidebar addSubview:sbStack];
+
+    NSView* holder = [[NSView alloc] initWithFrame:NSMakeRect(150, 0, 490, 470)];
+    g_mceSettingsHolder = holder;
+    [bg addSubview:holder];
+
+    // ---- pane: general ----
+    NSView* pGeneral = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 490, 470)];
+    NSStackView* gst = [[NSStackView alloc] initWithFrame:NSMakeRect(24, 56, 442, 390)];
+    [gst setOrientation:NSUserInterfaceLayoutOrientationVertical];
+    [gst setAlignment:NSLayoutAttributeLeading];
+    [gst setSpacing:8];
+
+    NSTextField* gtitle = [NSTextField labelWithString:mceL("tab_general")];
+    [gtitle setFont:[NSFont systemFontOfSize:20 weight:NSFontWeightSemibold]];
+    [gst addArrangedSubview:gtitle];
+
+    NSStackView* langRow = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 440, 26)];
     [langRow setOrientation:NSUserInterfaceLayoutOrientationHorizontal];
     [langRow setSpacing:8];
-    NSTextField* langLabel = [NSTextField labelWithString:mceL("language")];
-    [langLabel setFont:[NSFont systemFontOfSize:13]];
-    [langRow addArrangedSubview:langLabel];
+    [langRow addArrangedSubview:[NSTextField labelWithString:mceL("language")]];
     NSPopUpButton* langPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 180, 26) pullsDown:NO];
     NSArray* langCodes = @[@"zh-Hans", @"zh-Hant", @"en", @"ja", @"fr", @"de", @"ru", @"es", @"it"];
     [langPop addItemsWithTitles:@[@"简体中文", @"繁體中文", @"English", @"日本語", @"Français", @"Deutsch", @"Русский", @"Español", @"Italiano"]];
@@ -1011,39 +1092,87 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
     [langPop setTarget:self];
     [langPop setAction:@selector(changeLanguage:)];
     [langRow addArrangedSubview:langPop];
-    [st addArrangedSubview:langRow];
+    [gst addArrangedSubview:langRow];
 
     NSButton* cb = [NSButton checkboxWithTitle:mceL("stats") target:self action:@selector(toggleStats:)];
     [cb setState:mceUsageStatsEnabled() ? NSControlStateValueOn : NSControlStateValueOff];
-    [st addArrangedSubview:cb];
+    [gst addArrangedSubview:cb];
 
     NSTextField* expl = [NSTextField wrappingLabelWithString:mceL("stats_desc")];
     [expl setFont:[NSFont systemFontOfSize:12]];
     [expl setTextColor:[NSColor secondaryLabelColor]];
-    [expl.widthAnchor constraintEqualToConstant:470].active = YES;
-    [st addArrangedSubview:expl];
-
-    NSTextField* mail = [NSTextField labelWithString:mceL("email_line")];
-    [mail setFont:[NSFont systemFontOfSize:12]];
-    [st addArrangedSubview:mail];
+    [expl.widthAnchor constraintEqualToConstant:430].active = YES;
+    [gst addArrangedSubview:expl];
 
     NSButton* pv = [NSButton buttonWithTitle:mceL("privacy") target:self action:@selector(showPrivacy:)];
     [pv setBordered:NO];
     [pv setAttributedTitle:mceLinkTitle(mceL("privacy"))];
-    [st addArrangedSubview:pv];
+    [gst addArrangedSubview:pv];
+
+    NSTextField* mail = [NSTextField labelWithString:mceL("email_line")];
+    [mail setFont:[NSFont systemFontOfSize:12]];
+    [mail setTextColor:[NSColor secondaryLabelColor]];
+    [gst addArrangedSubview:mail];
 
     NSTextField* ghNote = [NSTextField wrappingLabelWithString:mceL("issues_note")];
     [ghNote setFont:[NSFont systemFontOfSize:11]];
     [ghNote setTextColor:[NSColor secondaryLabelColor]];
-    [ghNote.widthAnchor constraintEqualToConstant:470].active = YES;
-    [st addArrangedSubview:ghNote];
+    [ghNote.widthAnchor constraintEqualToConstant:430].active = YES;
+    [gst addArrangedSubview:ghNote];
 
-    [[w contentView] addSubview:st];
+    [pGeneral addSubview:gst];
 
-    [st layoutSubtreeIfNeeded];
-    NSSize fit = [st fittingSize];
-    [w setContentSize:NSMakeSize(520, fit.height + 32)];
-    [st setFrame:NSMakeRect(24, 16, fit.width, fit.height)];
+    // ---- pane: data ----
+    NSView* pData = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 490, 470)];
+    NSStackView* dst = [[NSStackView alloc] initWithFrame:NSMakeRect(24, 56, 442, 390)];
+    [dst setOrientation:NSUserInterfaceLayoutOrientationVertical];
+    [dst setAlignment:NSLayoutAttributeLeading];
+    [dst setSpacing:8];
+    NSTextField* dtitle = [NSTextField labelWithString:mceL("tab_data")];
+    [dtitle setFont:[NSFont systemFontOfSize:20 weight:NSFontWeightSemibold]];
+    [dst addArrangedSubview:dtitle];
+    NSTextField* dfd = [NSTextField wrappingLabelWithString:mceL("data_folder_desc")];
+    [dfd setFont:[NSFont systemFontOfSize:12]];
+    [dfd setTextColor:[NSColor secondaryLabelColor]];
+    [dfd.widthAnchor constraintEqualToConstant:430].active = YES;
+    [dst addArrangedSubview:dfd];
+    NSButton* odf = [NSButton buttonWithTitle:mceL("open_data_folder") target:self action:@selector(openDataFolder:)];
+    [dst addArrangedSubview:odf];
+    [pData addSubview:dst];
+
+    // ---- pane: about ----
+    NSView* pAbout = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 490, 470)];
+    NSStackView* ast = [[NSStackView alloc] initWithFrame:NSMakeRect(24, 56, 442, 390)];
+    [ast setOrientation:NSUserInterfaceLayoutOrientationVertical];
+    [ast setAlignment:NSLayoutAttributeLeading];
+    [ast setSpacing:8];
+    NSTextField* atitle = [NSTextField labelWithString:mceL("tab_about")];
+    [atitle setFont:[NSFont systemFontOfSize:20 weight:NSFontWeightSemibold]];
+    [ast addArrangedSubview:atitle];
+    NSBundle* b = [NSBundle mainBundle];
+    NSString* ver = [b objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (!ver) ver = @"";
+    NSTextField* aver = [NSTextField labelWithString:[NSString stringWithFormat:mceL("version_line"), ver]];
+    [ast addArrangedSubview:aver];
+    NSButton* bu = [NSButton buttonWithTitle:mceL("check_updates") target:self action:@selector(openReleases:)];
+    [ast addArrangedSubview:bu];
+    NSButton* bre = [NSButton buttonWithTitle:mceL("repo") target:self action:@selector(openGitHub:)];
+    [ast addArrangedSubview:bre];
+    NSButton* bri = [NSButton buttonWithTitle:mceL("report_issue") target:self action:@selector(openIssuesPage:)];
+    [ast addArrangedSubview:bri];
+    [pAbout addSubview:ast];
+
+    [holder addSubview:pGeneral];
+    [holder addSubview:pData];
+    [holder addSubview:pAbout];
+    [gst layoutSubtreeIfNeeded];
+    [dst layoutSubtreeIfNeeded];
+    [ast layoutSubtreeIfNeeded];
+    fprintf(stderr, "SETDBG: gst arr=%lu frame=%.0fx%.0f fitting=%.0fx%.0f hidden=%d\n",
+            (unsigned long)gst.arrangedSubviews.count, (double)gst.frame.size.width, (double)gst.frame.size.height,
+            (double)[gst fittingSize].width, (double)[gst fittingSize].height, (int)pGeneral.isHidden);
+    [pData setHidden:YES];
+    [pAbout setHidden:YES];
 
     [w makeKeyAndOrderFront:nil];
 }
