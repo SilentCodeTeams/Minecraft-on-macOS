@@ -40,7 +40,7 @@ ok()   { printf '%s[ok]%s %s\n' "$C_OK" "$C_RST" "$*"; _tee_log "[ok] $*"; }
 warn() { printf '%s[!]%s  %s\n' "$C_WARN" "$C_RST" "$*"; _tee_log "[!] $*"; }
 die()  { printf '%s[x]%s  %s\n' "$C_ERR" "$C_RST" "$*" >&2; _tee_log "[x] $*"; exit 1; }
 
-OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""; OPT_TELEMETRY="ask"; OPT_FORCE=0; OPT_DMG=0
+OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""; OPT_TELEMETRY="ask"; OPT_FORCE=0; OPT_DMG=0; OPT_SMOKE=0
 OS=""; UNAME_S=$(uname -s); UNAME_M=$(uname -m)
 TELEMETRY=0
 
@@ -57,6 +57,7 @@ mcport — Minecraft Bedrock APK → macOS APP
   ./mcport --dry-run        只打印将要做的事
   ./mcport --force          忽略已解包/已编译的缓存，强制重来
   ./mcport --dmg            打包完后顺便出 DMG（dist/Minecraft-on-macOS-<ver>-arm64.dmg）
+  ./mcport --smoke          打包后冒烟测试：跑 12 秒，崩了自动分析日志归因
   ./mcport --jobs N         并行编译数
   ./mcport --lang zh|en     界面语言（默认跟 LANG）
   ./mcport --telemetry yes|no  是否允许上传构建日志（默认会问）
@@ -77,6 +78,7 @@ Usage:
   ./mcport --dry-run        print what would be done
   ./mcport --force          ignore existing unpack/build cache and redo
   ./mcport --dmg            also build a DMG (dist/Minecraft-on-macOS-<ver>-arm64.dmg)
+  ./mcport --smoke          post-build smoke test + automatic crash attribution
   ./mcport --jobs N         parallel build jobs
   ./mcport --lang zh|en     UI language (default follows LANG)
   ./mcport --telemetry yes|no  allow build-log upload (asks otherwise)
@@ -98,6 +100,7 @@ parse_args() {
       --dry-run) OPT_DRYRUN=1 ;;
       --force) OPT_FORCE=1 ;;
       --dmg) OPT_DMG=1 ;;
+      --smoke) OPT_SMOKE=1 ;;
       --apk) shift; [ $# -gt 0 ] || die "--apk needs a path"; OPT_APK=$1 ;;
       --apk=*) OPT_APK=${1#--apk=} ;;
       --jobs) shift; [ $# -gt 0 ] || die "--jobs needs a number"; OPT_JOBS=$1 ;;
@@ -667,6 +670,81 @@ else:
 PYEOF
 }
 
+stage_smoke() {
+  say ""
+  say "== [冒烟测试] $(L '启动 12 秒看是否崩溃' 'launch 12s and diagnose failure') =="
+  local app="$SCRIPT_DIR/dist/Minecraft Bedrock $SHORT_VERSION.app"
+  local launcher="$app/Contents/MacOS/MinecraftBedrock"
+  if [ "$OPT_DRYRUN" = 1 ]; then say "[dry-run] \"$launcher\" + sleep 12 + analyze /tmp/mc_app.log"; return 0; fi
+  rm -f /tmp/mc_app.log
+  "$launcher" &
+  local pid=$!
+  sleep 12
+  if kill -0 "$pid" 2>/dev/null; then
+    ok "$(L '运行 12 秒没崩（窗口应已出现）' 'alive after 12s (window should be up)')"
+    kill "$pid" 2>/dev/null || true
+    sleep 1; kill -9 "$pid" 2>/dev/null || true
+    return 0
+  fi
+  say "$(L '进程已退出 —— 开始分析日志' 'process exited — analyzing log')"
+  python3 - "$SHORT_VERSION" "$SCRIPT_DIR" <<'PYEOF'
+import re, sys, os, bisect
+ver, root = sys.argv[1], sys.argv[2]
+try:
+    log = open('/tmp/mc_app.log', 'r', errors='ignore').read()
+except Exception:
+    print('  (no /tmp/mc_app.log)'); sys.exit(1)
+
+sig = None
+for l in log.splitlines():
+    m = re.search(r'Signal (\d+) received', l)
+    if m: sig = int(m.group(1))
+sig_name = {11:'SIGSEGV',6:'SIGABRT',4:'SIGILL',8:'SIGFPE',5:'SIGTRAP'}.get(sig, str(sig))
+
+bases=[]
+for m in re.finditer(r'notifylldb (.+?) (0x[0-9a-f]+)', log):
+    bases.append((int(m.group(2),16), os.path.basename(m.group(1))))
+bases.sort()
+def modof(a):
+    i=bisect.bisect_right(bases,(a,))-1
+    if i>=0 and a-bases[i][0] < 0x8000000: return bases[i][1], a-bases[i][0]
+    return None
+
+seq=[]; first=None
+for l in log.splitlines():
+    if not l.startswith('# '): continue
+    am=re.search(r'(0x[0-9a-f]{8,})', l)
+    if not am: continue
+    r=modof(int(am.group(1),16))
+    if r and r[0] not in ('libc.so','liblog.so'):
+        if first is None: first=r
+        if r[0] not in seq: seq.append(r[0])
+seq2=[x for x in seq if 'system' not in x.lower()]
+
+miss=re.findall(r'cannot locate symbol "([^"]+)" referenced by "([^"]+)"', log)
+heapmsg=None
+for pat,desc in [('pointer being freed was not allocated','free() 了不是 malloc 分配的指针（堆错配）'),
+                 ('POINTER_BEING_FREED_WAS_NOT_ALLOCATED','free() 了不是 malloc 分配的指针（堆错配）'),
+                 ('double free','double free'), ('corruption','堆损坏')]:
+    if pat in log: heapmsg=desc; break
+
+print('  ---- 自动诊断 ----')
+print('  信号: %s' % sig_name)
+if first: print('  首帧: %s+0x%x' % (first[0], first[1]))
+if seq2: print('  调用链: %s' % ' → '.join(seq2[:6]))
+if miss:
+    for s_,by in miss[:5]: print('  缺符号: %s (被 %s 引用)' % (s_, os.path.basename(by)))
+if heapmsg: print('  关键字: %s' % heapmsg)
+
+if miss:
+    print('  → 结论: 缺 shim 符号，需要补 libc-shim/fake_assetmanager')
+elif heapmsg:
+    print('  → 结论: 堆错配 (malloc/free 不匹配) —— 疑似 %s (mimalloc) 相关' % (seq2[1] if len(seq2)>1 else (seq2[0] if seq2 else '?')))
+elif sig==11 and first:
+    print('  → 结论: %s+0x%x 崩溃（%s）' % (first[0], first[1], 'static constructor 阶段' if 'call_constructors' in log else '运行中'))
+PYEOF
+  warn "$(L '冒烟测试失败（见上面的自动诊断）' 'smoke test failed (see diagnosis above)')"
+}
 main() {
   parse_args "$@"
   start_log
@@ -690,5 +768,6 @@ main() {
   stage_package
   stage_verify
   if [ "$OPT_DMG" = 1 ]; then stage_dmg; fi
+  if [ "$OPT_SMOKE" = 1 ]; then stage_smoke; fi
 }
 main "$@"
