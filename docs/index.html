@@ -12,7 +12,7 @@
   html { scroll-behavior:smooth; }
   body { margin:0; background:var(--bg); color:var(--fg); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","PingFang SC",sans-serif; -webkit-font-smoothing:antialiased; }
   a { color:var(--blue); text-decoration:none; }
-  .hero { min-height:74vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:0 24px; }
+  .hero { min-height:100vh; min-height:100svh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:0 24px; }
   .eyebrow { font-size:13px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:0 0 16px; animation:up .6s ease both; }
   h1 { font-size:clamp(44px,8vw,92px); letter-spacing:-.035em; line-height:1.03; margin:0; animation:up .7s .05s ease both; }
   .lede { max-width:600px; font-size:20px; line-height:1.5; color:var(--muted); margin:20px auto 0; animation:up .7s .1s ease both; }
@@ -42,7 +42,7 @@
   <h1>Minecraft on macOS</h1>
   <p class="lede">在 Apple Silicon 上原生运行 Minecraft 基岩版 —— 不用虚拟机，不用 Google Play，不经过启动器登录界面。</p>
   <div class="ctas">
-    <a class="btn primary" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases" target="_blank" rel="noopener">下载最新版</a>
+    <a class="btn primary" id="dl" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases/download/v1.26.66/Minecraft-on-macOS-1.26.66-arm64.dmg" target="_blank" rel="noopener">下载最新版</a>
     <a class="btn ghost" href="report.html">反馈与支持</a>
     <a class="btn ghost" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
   </div>
@@ -71,5 +71,15 @@
 </main>
 
 <footer>© SilentStudio · SilentCodeTeams · 本产品与 Mojang Synergies AB 及 Microsoft 无关。Minecraft 是 Mojang Synergies AB 的商标。</footer>
+<script>
+fetch('https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/index/versions.yaml')
+  .then(r => r.text()).then(t => {
+    const m = t.match(/latest:\s*(\S+)/); if (!m) return;
+    const v = m[1].replace(/["']/g, '');
+    const block = t.split(/\n\s*-\s*version:/).find(b => b.trim().startsWith(v));
+    const d = block && block.match(/download:\s*(\S+)/);
+    if (d && d[1]) document.getElementById('dl').href = d[1].replace(/["']/g, '');
+  }).catch(() => {});
+</script>
 </body>
 </html>
