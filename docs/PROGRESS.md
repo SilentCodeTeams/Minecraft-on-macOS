@@ -84,3 +84,12 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - fbo-content-probe 从第一帧 sum=0；composed quad 的 tex 自早期起恒为 68（fallback lastGoodTex）
 - 资产文件总数 13137，asset open 累计 #26000（多次重复打开）；persona/__brarchive/pieces 共 64 个文件，停点总在 persona pieces 附近
 - 主线程最外层帧 0x12272cca0 / 0x122ce3f9c 用校准 base 后落在导出符号的 gap 里（无法命名）
+
+
+## Round4: FakeLooper review 实测结论
+
+- addFd 只有 2 次: fd=7 ident=0 events=1 cb≠0; fd=9 ident=1 events=1 cb=0 —— events 都是 INPUT(1)=POLLIN，常量错位不影响
+- 游戏每次 pollOnce 传 timeout=0（自己轮询），不改 timeout 语义
+- LOOPERDBG pollhit 全程仅 3 次（fd9×2, fd7×1），停住后再无事件 → 等待的「完成消息」没被 post
+- 另：kMaxFbo 256→65536 扩展后 lookup 命中(69)，但纹理内容仍为黑（probe sum=0）→ 说明游戏画的 FBO 本身是黑的，不是查找失败
+- fbo-scan 扩到 1200 在 frame 6000/12000（跑到 40s 未到 6000 帧，未执行）
