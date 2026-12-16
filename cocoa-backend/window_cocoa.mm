@@ -2,6 +2,7 @@
 // 为什么需要它：ANGLE 在 macOS 上的 EGLNativeWindowType 必须是 CAMetalLayer*
 // （Metal / MoltenVK surface 都只接受 NSView / CAMetalLayer），传 X11 Window 会崩溃。
 
+#include <sys/sysctl.h>
 #import <Cocoa/Cocoa.h>
 #import <IOSurface/IOSurface.h>
 #import <CoreFoundation/CoreFoundation.h>
@@ -787,6 +788,9 @@ static const MceLangStr kMceLangStr[] = {
     { "en", "check_updates", "Check for Updates" },
     { "zh-Hans", "report_issue", "报告问题" },
     { "en", "report_issue", "Report an Issue" },
+    { "zh-Hans", "open_source_licenses", "开源许可与致谢" },
+    { "zh-Hant", "open_source_licenses", "開源授權與致謝" },
+    { "en", "open_source_licenses", "Open Source Licenses" },
 };
 
 static const char* mceLangCode(void) {
@@ -1058,6 +1062,9 @@ static id g_mceSettingsSidebarDS = nil;
 - (void)openIssuesPage:(id)sender {
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues"]];
 }
+- (void)openLicenseNotes:(id)sender {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/LICENSE-NOTES.md"]];
+}
 
 - (void)showSettings:(id)sender {
     @try { [self showSettingsImpl:sender]; }
@@ -1233,13 +1240,48 @@ static id g_mceSettingsSidebarDS = nil;
     [pAbout addSubview:atitle];
 
     NSBundle* b = [NSBundle mainBundle];
+    NSString* name = [b objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+    if (!name) name = @"Minecraft";
     NSString* ver = [b objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     if (!ver) ver = @"";
+
+    NSImageView* aicon = [[NSImageView alloc] initWithFrame:NSMakeRect(24, 340, 56, 56)];
+    [aicon setImage:[NSApp applicationIconImage]];
+    [aicon setImageScaling:NSImageScaleProportionallyUpOrDown];
+    [pAbout addSubview:aicon];
+
+    NSTextField* aname = [NSTextField labelWithString:name];
+    [aname setFont:[NSFont systemFontOfSize:18 weight:NSFontWeightSemibold]];
+    [aname setFrame:NSMakeRect(92, 368, 380, 24)];
+    [pAbout addSubview:aname];
+    NSTextField* astudio = [NSTextField labelWithString:@"SilentStudio · SilentGameDev"];
+    [astudio setFont:[NSFont systemFontOfSize:12 weight:NSFontWeightMedium]];
+    [astudio setFrame:NSMakeRect(92, 346, 380, 18)];
+    [pAbout addSubview:astudio];
     NSTextField* aver = [NSTextField labelWithString:[NSString stringWithFormat:mceL("version_line"), ver]];
-    [aver setFont:[NSFont systemFontOfSize:13]];
-    [aver setFrame:NSMakeRect(24, 372, 450, 22)];
+    [aver setFont:[NSFont systemFontOfSize:11]];
+    [aver setTextColor:[NSColor secondaryLabelColor]];
+    [aver setFrame:NSMakeRect(92, 326, 380, 16)];
     [pAbout addSubview:aver];
-    NSBox* asep0 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 354, 450, 1)];
+
+    NSOperatingSystemVersion ov = [[NSProcessInfo processInfo] operatingSystemVersion];
+    NSString* osnum = [NSString stringWithFormat:@"%ld.%ld.%ld", (long)ov.majorVersion, (long)ov.minorVersion, (long)ov.patchVersion];
+    char chipbuf[256] = {0};
+    size_t chipsz = sizeof(chipbuf);
+    if (sysctlbyname("machdep.cpu.brand_string", chipbuf, &chipsz, NULL, 0) != 0) chipbuf[0] = 0;
+    NSString* chip = chipbuf[0] ? [NSString stringWithUTF8String:chipbuf] : @"Apple Silicon";
+    NSTextField* aenv = [NSTextField labelWithString:[NSString stringWithFormat:@"macOS %@ · %@", osnum, chip]];
+    [aenv setFont:[NSFont systemFontOfSize:11]];
+    [aenv setTextColor:[NSColor secondaryLabelColor]];
+    [aenv setFrame:NSMakeRect(92, 308, 380, 16)];
+    [pAbout addSubview:aenv];
+    NSTextField* acopy = [NSTextField labelWithString:@"(C) SilentStudio / SilentGameDev."];
+    [acopy setFont:[NSFont systemFontOfSize:11]];
+    [acopy setTextColor:[NSColor secondaryLabelColor]];
+    [acopy setFrame:NSMakeRect(92, 290, 380, 16)];
+    [pAbout addSubview:acopy];
+
+    NSBox* asep0 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 276, 450, 1)];
     [asep0 setBoxType:NSBoxSeparator]; [pAbout addSubview:asep0];
 
     NSArray* rowTitles = @[mceL("check_updates"), mceL("repo"), mceL("report_issue")];
@@ -1248,23 +1290,42 @@ static id g_mceSettingsSidebarDS = nil;
         NSButton* rb = [NSButton buttonWithTitle:rowTitles[k] target:self action:rowSels[k]];
         [rb setBordered:NO]; [rb setAlignment:NSTextAlignmentLeft];
         [rb setFont:[NSFont systemFontOfSize:13]];
-        [rb setFrame:NSMakeRect(24, 314 - k * 44, 400, 30)];
+        [rb setFrame:NSMakeRect(24, 239 - k * 44, 400, 30)];
         [pAbout addSubview:rb];
-        NSImageView* c2 = [[NSImageView alloc] initWithFrame:NSMakeRect(450, 321 - k * 44, 16, 16)];
+        NSImageView* c2 = [[NSImageView alloc] initWithFrame:NSMakeRect(450, 246 - k * 44, 16, 16)];
         [c2 setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
         [c2 setContentTintColor:[NSColor tertiaryLabelColor]];
         [pAbout addSubview:c2];
         if (k < 2) {
-            NSBox* sep = [[NSBox alloc] initWithFrame:NSMakeRect(24, 306 - k * 44, 450, 1)];
+            NSBox* sep = [[NSBox alloc] initWithFrame:NSMakeRect(24, 232 - k * 44, 450, 1)];
             [sep setBoxType:NSBoxSeparator];
             [pAbout addSubview:sep];
         }
     }
 
+    NSBox* asep1 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 144, 450, 1)];
+    [asep1 setBoxType:NSBoxSeparator]; [pAbout addSubview:asep1];
+
+    NSStackView* alinks = [[NSStackView alloc] initWithFrame:NSMakeRect(24, 110, 450, 24)];
+    [alinks setOrientation:NSUserInterfaceLayoutOrientationHorizontal];
+    [alinks setSpacing:18];
+    [alinks setAlignment:NSLayoutAttributeCenterY];
+
+    NSButton* aeula = [NSButton buttonWithTitle:mceL("eula") target:self action:@selector(openEULA:)];
+    [aeula setBordered:NO]; [aeula setAttributedTitle:mceLinkTitle(mceL("eula"))];
+    [alinks addArrangedSubview:aeula];
+    NSButton* apriv = [NSButton buttonWithTitle:mceL("privacy") target:self action:@selector(showPrivacy:)];
+    [apriv setBordered:NO]; [apriv setAttributedTitle:mceLinkTitle(mceL("privacy"))];
+    [alinks addArrangedSubview:apriv];
+    NSButton* alic = [NSButton buttonWithTitle:mceL("open_source_licenses") target:self action:@selector(openLicenseNotes:)];
+    [alic setBordered:NO]; [alic setAttributedTitle:mceLinkTitle(mceL("open_source_licenses"))];
+    [alinks addArrangedSubview:alic];
+    [pAbout addSubview:alinks];
+
     NSTextField* adisc = [NSTextField wrappingLabelWithString:mceL("disclaimer")];
     [adisc setFont:[NSFont systemFontOfSize:11]];
     [adisc setTextColor:[NSColor tertiaryLabelColor]];
-    [adisc setFrame:NSMakeRect(24, 140, 450, 46)];
+    [adisc setFrame:NSMakeRect(24, 40, 450, 46)];
     [pAbout addSubview:adisc];
 
     [holder addSubview:pGeneral];
