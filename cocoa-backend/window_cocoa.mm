@@ -531,7 +531,7 @@ The applicable age varies:
 • UK: 13 under UK GDPR Art. 8;
 • California and some other US states: 13 under the Children's Online Privacy Protection Act (COPPA);
 • Other jurisdictions: the age set by local law.
-Usage Statistics is disabled by default. When you actively enable Usage Statistics, you confirm that you are at least the applicable age of digital consent in your jurisdiction, or that you have obtained consent from your parent or guardian. This confirmation is made through the in-App prompt and does not involve real-name verification or additional identity collection.
+Usage Statistics is disabled by default. When you actively enable Usage Statistics, you confirm that you are at least the applicable age of digital consent in your jurisdiction, or that you have obtained consent from your parent or guardian. This confirmation is made through the in-App prompt and does not involve real-name verification or additional identity collection. This confirmation is made through the in-App prompt at the point you actively enable Usage Statistics, without geo-locating you or collecting identity documents. For low-risk processing such as aggregate usage statistics, a just-in-time self-declaration of this kind is proportionate to the risk and consistent with the “reasonable efforts” standard under GDPR Art. 8(2) and UK GDPR Art. 8(3), and with the neutral age-screening expectations of COPPA.
 Parents or guardians who believe a child has enabled Usage Statistics without consent may contact us at silentstudio@feedback.email.cn to request deletion. We will verify and act promptly.
 
 10. International transfers
@@ -574,6 +574,199 @@ Singapore (PDPA)
 We rely on your consent for Usage Statistics. You may withdraw consent and request access or correction. You may contact the PDPC.
 )MCEPRIVACY";
 
+struct MceLangStr { const char* lang; const char* key; const char* val; };
+static const MceLangStr kMceLangStr[] = {
+    { "zh-Hans", "about_win", "关于 %@" },
+    { "zh-Hant", "about_win", "關於 %@" },
+    { "en", "about_win", "About %@" },
+    { "ja", "about_win", "%@ について" },
+    { "fr", "about_win", "À propos de %@" },
+    { "de", "about_win", "Über %@" },
+    { "ru", "about_win", "О %@" },
+    { "es", "about_win", "Acerca de %@" },
+    { "it", "about_win", "Informazioni su %@" },
+    { "zh-Hans", "version_line", "版本 %@ · macOS · Apple Silicon" },
+    { "zh-Hant", "version_line", "版本 %@ · macOS · Apple Silicon" },
+    { "en", "version_line", "Version %@ · macOS · Apple Silicon" },
+    { "ja", "version_line", "バージョン %@ · macOS · Apple Silicon" },
+    { "fr", "version_line", "Version %@ · macOS · Apple Silicon" },
+    { "de", "version_line", "Version %@ · macOS · Apple Silicon" },
+    { "ru", "version_line", "Версия %@ · macOS · Apple Silicon" },
+    { "es", "version_line", "Versión %@ · macOS · Apple Silicon" },
+    { "it", "version_line", "Versione %@ · macOS · Apple Silicon" },
+    { "zh-Hans", "repo", "项目仓库" },
+    { "zh-Hant", "repo", "專案倉庫" },
+    { "en", "repo", "Project repository" },
+    { "ja", "repo", "リポジトリ" },
+    { "fr", "repo", "Dépôt" },
+    { "de", "repo", "Repository" },
+    { "ru", "repo", "Репозиторий" },
+    { "es", "repo", "Repositorio" },
+    { "it", "repo", "Repository" },
+    { "zh-Hans", "eula", "Minecraft 官方 EULA" },
+    { "zh-Hant", "eula", "Minecraft 官方 EULA" },
+    { "en", "eula", "Minecraft Official EULA" },
+    { "ja", "eula", "Minecraft 公式 EULA" },
+    { "fr", "eula", "EULA officiel de Minecraft" },
+    { "de", "eula", "Offizielle Minecraft-EULA" },
+    { "ru", "eula", "Официальная лицензия Minecraft (EULA)" },
+    { "es", "eula", "EULA oficial de Minecraft" },
+    { "it", "eula", "EULA ufficiale di Minecraft" },
+    { "zh-Hans", "privacy", "隐私政策" },
+    { "zh-Hant", "privacy", "隱私權政策" },
+    { "en", "privacy", "Privacy Policy" },
+    { "ja", "privacy", "プライバシーポリシー" },
+    { "fr", "privacy", "Politique de confidentialité" },
+    { "de", "privacy", "Datenschutzerklärung" },
+    { "ru", "privacy", "Политика конфиденциальности" },
+    { "es", "privacy", "Política de privacidad" },
+    { "it", "privacy", "Informativa sulla privacy" },
+    { "zh-Hans", "disclaimer", "本产品与 Mojang Synergies AB 及 Microsoft 无关。\nMinecraft 是 Mojang Synergies AB 的商标。" },
+    { "zh-Hant", "disclaimer", "本產品與 Mojang Synergies AB 及 Microsoft 無關。\nMinecraft 是 Mojang Synergies AB 的商標。" },
+    { "en", "disclaimer", "This product is not affiliated with Mojang Synergies AB or Microsoft.\nMinecraft is a trademark of Mojang Synergies AB." },
+    { "ja", "disclaimer", "本製品は Mojang Synergies AB および Microsoft とは無関係です。\nMinecraft は Mojang Synergies AB の商標です。" },
+    { "fr", "disclaimer", "Ce produit n'est ni affilié à Mojang Synergies AB ni à Microsoft.\nMinecraft est une marque de Mojang Synergies AB." },
+    { "de", "disclaimer", "Dieses Produkt steht in keiner Verbindung zu Mojang Synergies AB oder Microsoft.\nMinecraft ist eine Marke von Mojang Synergies AB." },
+    { "ru", "disclaimer", "Этот продукт не связан с Mojang Synergies AB и Microsoft.\nMinecraft — товарный знак Mojang Synergies AB." },
+    { "es", "disclaimer", "Este producto no está afiliado a Mojang Synergies AB ni a Microsoft.\nMinecraft es una marca de Mojang Synergies AB." },
+    { "it", "disclaimer", "Questo prodotto non è affiliato a Mojang Synergies AB né a Microsoft.\nMinecraft è un marchio di Mojang Synergies AB." },
+    { "zh-Hans", "language", "语言" },
+    { "zh-Hant", "language", "語言" },
+    { "en", "language", "Language" },
+    { "ja", "language", "言語" },
+    { "fr", "language", "Langue" },
+    { "de", "language", "Sprache" },
+    { "ru", "language", "Язык" },
+    { "es", "language", "Idioma" },
+    { "it", "language", "Lingua" },
+    { "zh-Hans", "settings_title", "设置" },
+    { "zh-Hant", "settings_title", "設定" },
+    { "en", "settings_title", "Settings" },
+    { "ja", "settings_title", "設定" },
+    { "fr", "settings_title", "Réglages" },
+    { "de", "settings_title", "Einstellungen" },
+    { "ru", "settings_title", "Настройки" },
+    { "es", "settings_title", "Configuración" },
+    { "it", "settings_title", "Impostazioni" },
+    { "zh-Hans", "stats", "使用统计" },
+    { "zh-Hant", "stats", "使用統計" },
+    { "en", "stats", "Usage Statistics" },
+    { "ja", "stats", "利用統計" },
+    { "fr", "stats", "Statistiques d'utilisation" },
+    { "de", "stats", "Nutzungsstatistiken" },
+    { "ru", "stats", "Статистика использования" },
+    { "es", "stats", "Estadísticas de uso" },
+    { "it", "stats", "Statistiche di utilizzo" },
+    { "zh-Hans", "stats_desc", "开启后，本应用会向我们的统计服务器发送随机安装标识符、在线状态、累计使用时长和版本号。我们不会读取您的微软账号、存档或游戏内容。您可以随时关闭此开关。" },
+    { "zh-Hant", "stats_desc", "開啟後，本應用會向我們的統計伺服器傳送隨機產生的安裝識別碼、上線狀態、累計使用時長和版本號。我們不會讀取您的 Microsoft 帳號、存檔或遊戲內容。您可以隨時關閉此事項。" },
+    { "en", "stats_desc", "When enabled, this app sends a randomly generated installation identifier, online status, cumulative usage time and version number to our statistics server. We do not read your Microsoft account, saves, or game content. You can turn this off at any time." },
+    { "ja", "stats_desc", "有効にすると、ランダムに生成されたインストール識別子、オンライン状態、累計利用時間、バージョン番号を統計サーバーに送信します。Microsoft アカウント、セーブデータ、ゲーム内容は読み取りません。いつでもオフにできます。" },
+    { "fr", "stats_desc", "Lorsque cette option est activée, l'application envoie un identifiant d'installation aléatoire, le statut en ligne, la durée d'utilisation cumulée et le numéro de version à notre serveur de statistiques. Nous ne lisons pas votre compte Microsoft, vos sauvegardes ni le contenu du jeu. Vous pouvez désactiver cette option à tout moment." },
+    { "de", "stats_desc", "Wenn aktiviert, sendet die App eine zufällig erzeugte Installationskennung, den Online-Status, die kumulierte Nutzungszeit und die Versionsnummer an unseren Statistikserver. Wir lesen nicht dein Microsoft-Konto, deine Spielstände oder Spielinhalte. Du kannst dies jederzeit ausschalten." },
+    { "ru", "stats_desc", "При включении приложение отправляет на наш сервер статистики случайный идентификатор установки, статус (в сети), суммарное время использования и номер версии. Мы не читаем ваш аккаунт Microsoft, сохранения или содержимое игры. Вы можете отключить это в любой момент." },
+    { "es", "stats_desc", "Al activarse, la aplicación envía un identificador de instalación aleatorio, el estado en línea, el tiempo de uso acumulado y la versión a nuestro servidor de estadísticas. No leemos tu cuenta de Microsoft, partidas guardadas ni contenido del juego. Puedes desactivarlo en cualquier momento." },
+    { "it", "stats_desc", "Se attivate, l'app invia al nostro server statistiche un identificativo di installazione casuale, lo stato online, il tempo di utilizzo cumulato e il numero di versione. Non leggiamo il tuo account Microsoft, i salvataggi o i contenuti del gioco. Puoi disattivarle in qualsiasi momento." },
+    { "zh-Hans", "email_line", "联系邮箱：SilentStudio@Feedback.email.cn" },
+    { "zh-Hant", "email_line", "聯絡信箱：SilentStudio@Feedback.email.cn" },
+    { "en", "email_line", "Contact email: SilentStudio@Feedback.email.cn" },
+    { "ja", "email_line", "連絡先メール：SilentStudio@Feedback.email.cn" },
+    { "fr", "email_line", "E-mail de contact : SilentStudio@Feedback.email.cn" },
+    { "de", "email_line", "Kontakt-E-Mail: SilentStudio@Feedback.email.cn" },
+    { "ru", "email_line", "Контактный адрес: SilentStudio@Feedback.email.cn" },
+    { "es", "email_line", "Correo de contacto: SilentStudio@Feedback.email.cn" },
+    { "it", "email_line", "Email di contatto: SilentStudio@Feedback.email.cn" },
+    { "zh-Hans", "issues_note", "GitHub Issues 仅用于一般性问题，请勿在 Issues 中提交包含个人信息或敏感内容的请求。" },
+    { "zh-Hant", "issues_note", "GitHub Issues 僅供一般問題使用，請勿在 Issues 中提交包含個人資訊或敏感內容的請求。" },
+    { "en", "issues_note", "GitHub Issues are for general questions only. Please do not submit requests containing personal or sensitive information in Issues." },
+    { "ja", "issues_note", "GitHub Issues は一般的な質問専用です。個人情報や機密情報を含むリクエストは投稿しないでください。" },
+    { "fr", "issues_note", "GitHub Issues est réservé aux questions générales. N'y soumettez pas de demandes contenant des informations personnelles ou sensibles." },
+    { "de", "issues_note", "GitHub Issues ist nur für allgemeine Fragen gedacht. Bitte keine persönlichen oder sensiblen Informationen in Issues posten." },
+    { "ru", "issues_note", "GitHub Issues — только для общих вопросов. Не публикуйте там запросы с личной или конфиденциальной информацией." },
+    { "es", "issues_note", "GitHub Issues es solo para preguntas generales. No publiques solicitudes con información personal o sensible." },
+    { "it", "issues_note", "GitHub Issues è solo per domande generali. Non inviare richieste con informazioni personali o sensibili." },
+    { "zh-Hans", "consent_body", "开启使用统计即表示您确认：您已年满 14 周岁，或已获得父母/监护人的同意。我们仅发送随机安装标识符、在线状态、累计使用时长和版本号，不会读取您的微软账号、存档或游戏内容。" },
+    { "zh-Hant", "consent_body", "開啟使用統計即表示您確認：您已達到所在地區的數位同意年齡，或已取得父母／監護人的同意。我們僅傳送隨機安裝識別碼、上線狀態、累計使用時長及版本號，不會讀取您的 Microsoft 帳號、存檔或遊戲內容。" },
+    { "en", "consent_body", "By enabling Usage Statistics, you confirm that you are at least the applicable age of digital consent in your jurisdiction, or that you have obtained consent from your parent or guardian. We only send a randomly generated installation identifier, online status, cumulative usage time and version number. We do not read your Microsoft account, saves, or game content." },
+    { "ja", "consent_body", "利用統計を有効にすると、あなたが居住地のデジタル同意年齢に達しているか、保護者の同意を得ていることを確認したものとみなされます。送信するのはランダムなインストール識別子、オンライン状態、累計利用時間、バージョン番号のみで、Microsoft アカウント、セーブデータ、ゲーム内容は読み取りません。" },
+    { "fr", "consent_body", "En activant les statistiques d'utilisation, vous confirmez avoir atteint l'âge du consentement numérique applicable dans votre juridiction ou avoir obtenu le consentement de votre parent ou tuteur. Nous n'envoyons qu'un identifiant d'installation aléatoire, le statut en ligne, la durée d'utilisation cumulée et le numéro de version. Nous ne lisons pas votre compte Microsoft, vos sauvegardes ni le contenu du jeu." },
+    { "de", "consent_body", "Mit dem Aktivieren der Nutzungsstatistiken bestätigst du, dass du das geltende Mindestalter für die Einwilligung in deiner Gerichtsbarkeit erreicht hast oder die Zustimmung deiner Eltern bzw. deines Vormunds vorliegt. Wir senden nur eine zufällige Installationskennung, Online-Status, kumulierte Nutzungszeit und Versionsnummer. Wir lesen nicht dein Microsoft-Konto, deine Spielstände oder Spielinhalte." },
+    { "ru", "consent_body", "Включая статистику использования, вы подтверждаете, что достигли применимого в вашей юрисдикции возраста цифрового согласия или получили согласие родителей/опекуна. Мы отправляем только случайный идентификатор установки, статус (в сети), суммарное время использования и номер версии. Мы не читаем ваш аккаунт Microsoft, сохранения или содержимое игры." },
+    { "es", "consent_body", "Al activar las estadísticas de uso, confirmas que has alcanzado la edad de consentimiento digital aplicable en tu jurisdicción o que has obtenido el consentimiento de tu padre, madre o tutor. Solo enviamos un identificador de instalación aleatorio, estado en línea, tiempo de uso acumulado y número de versión. No leemos tu cuenta de Microsoft, partidas guardadas ni contenido del juego." },
+    { "it", "consent_body", "Attivando le statistiche di utilizzo, confermi di aver raggiunto l'età del consenso digitale applicabile nella tua giurisdizione o di aver ottenuto il consenso di un genitore o tutore. Inviamo solo un identificativo di installazione casuale, stato online, tempo di utilizzo cumulato e numero di versione. Non leggiamo il tuo account Microsoft, i salvataggi o i contenuti del gioco." },
+    { "zh-Hans", "enable", "确认开启" },
+    { "zh-Hant", "enable", "確認開啟" },
+    { "en", "enable", "Enable" },
+    { "ja", "enable", "有効にする" },
+    { "fr", "enable", "Activer" },
+    { "de", "enable", "Aktivieren" },
+    { "ru", "enable", "Включить" },
+    { "es", "enable", "Activar" },
+    { "it", "enable", "Attiva" },
+    { "zh-Hans", "cancel", "取消" },
+    { "zh-Hant", "cancel", "取消" },
+    { "en", "cancel", "Cancel" },
+    { "ja", "cancel", "キャンセル" },
+    { "fr", "cancel", "Annuler" },
+    { "de", "cancel", "Abbrechen" },
+    { "ru", "cancel", "Отмена" },
+    { "es", "cancel", "Cancelar" },
+    { "it", "cancel", "Annulla" },
+    { "zh-Hans", "stopped_title", "已停止统计" },
+    { "zh-Hant", "stopped_title", "已停止統計" },
+    { "en", "stopped_title", "Usage statistics stopped" },
+    { "ja", "stopped_title", "利用統計を停止しました" },
+    { "fr", "stopped_title", "Statistiques d'utilisation désactivées" },
+    { "de", "stopped_title", "Nutzungsstatistiken deaktiviert" },
+    { "ru", "stopped_title", "Статистика использования отключена" },
+    { "es", "stopped_title", "Estadísticas de uso desactivadas" },
+    { "it", "stopped_title", "Statistiche di utilizzo disattivate" },
+    { "zh-Hans", "stopped_body", "已停止统计，关闭前数据可联系邮箱删除：SilentStudio@Feedback.email.cn" },
+    { "zh-Hant", "stopped_body", "已停止統計，關閉前資料可聯絡信箱刪除：SilentStudio@Feedback.email.cn" },
+    { "en", "stopped_body", "Usage statistics is now off. To delete data collected before you turned it off, contact silentstudio@feedback.email.cn." },
+    { "ja", "stopped_body", "統計を停止しました。停止前のデータの削除は silentstudio@feedback.email.cn までご連絡ください。" },
+    { "fr", "stopped_body", "Les statistiques sont désactivées. Pour supprimer les données collectées avant la désactivation, écrivez à silentstudio@feedback.email.cn." },
+    { "de", "stopped_body", "Die Statistik ist jetzt aus. Um vor dem Ausschalten erhobene Daten zu löschen, schreibe an silentstudio@feedback.email.cn." },
+    { "ru", "stopped_body", "Статистика отключена. Чтобы удалить данные, собранные до отключения, напишите на silentstudio@feedback.email.cn." },
+    { "es", "stopped_body", "Las estadísticas están desactivadas. Para eliminar los datos recogidos antes, escribe a silentstudio@feedback.email.cn." },
+    { "it", "stopped_body", "Le statistiche sono disattivate. Per eliminare i dati raccolti prima, scrivi a silentstudio@feedback.email.cn." },
+    { "zh-Hans", "ok", "好" },
+    { "zh-Hant", "ok", "好" },
+    { "en", "ok", "OK" },
+    { "ja", "ok", "OK" },
+    { "fr", "ok", "OK" },
+    { "de", "ok", "OK" },
+    { "ru", "ok", "ОК" },
+    { "es", "ok", "OK" },
+    { "it", "ok", "OK" },
+};
+
+static const char* mceLangCode(void) {
+    NSString* pref = [[NSUserDefaults standardUserDefaults] stringForKey:@"MCELanguage"];
+    if (pref.length) return [pref UTF8String];
+    NSArray* langs = [NSLocale preferredLanguages];
+    NSString* l = langs.count ? langs[0] : @"en";
+    if ([l hasPrefix:@"zh-Hant"] || [l hasPrefix:@"zh-TW"] || [l hasPrefix:@"zh-HK"] || [l hasPrefix:@"zh-MO"]) return "zh-Hant";
+    if ([l hasPrefix:@"zh"]) return "zh-Hans";
+    if ([l hasPrefix:@"ja"]) return "ja";
+    if ([l hasPrefix:@"fr"]) return "fr";
+    if ([l hasPrefix:@"de"]) return "de";
+    if ([l hasPrefix:@"ru"]) return "ru";
+    if ([l hasPrefix:@"es"]) return "es";
+    if ([l hasPrefix:@"it"]) return "it";
+    return "en";
+}
+
+static NSString* mceL(const char* key) {
+    const char* lang = mceLangCode();
+    const char* en = nullptr;
+    for (const auto& e : kMceLangStr) {
+        if (strcmp(e.key, key) != 0) continue;
+        if (strcmp(e.lang, lang) == 0) return [NSString stringWithUTF8String:e.val];
+        if (!en && strcmp(e.lang, "en") == 0) en = e.val;
+    }
+    return en ? [NSString stringWithUTF8String:en] : [NSString stringWithUTF8String:key];
+}
+
 @implementation MCEAppMenuHandler
 - (void)showAbout:(id)sender {
     NSBundle* b = [NSBundle mainBundle];
@@ -586,7 +779,7 @@ We rely on your consent for Usage Statistics. You may withdraw consent and reque
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
-    [w setTitle:[NSString stringWithFormat:@"关于 %@", name]];
+    [w setTitle:[NSString stringWithFormat:mceL("about_win"), name]];
     [w setReleasedWhenClosed:NO];
     [w center];
 
@@ -611,7 +804,7 @@ We rely on your consent for Usage Statistics. You may withdraw consent and reque
     [by setFont:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium]];
     [st addArrangedSubview:by];
 
-    NSTextField* vline = [NSTextField labelWithString:[NSString stringWithFormat:@"版本 %@ · macOS · Apple Silicon", ver]];
+    NSTextField* vline = [NSTextField labelWithString:[NSString stringWithFormat:mceL("version_line"), ver]];
     [vline setFont:[NSFont systemFontOfSize:12]];
     [vline setTextColor:[NSColor secondaryLabelColor]];
     [st addArrangedSubview:vline];
@@ -626,23 +819,23 @@ We rely on your consent for Usage Statistics. You may withdraw consent and reque
     [linkRow setSpacing:18];
     [linkRow setAlignment:NSLayoutAttributeCenterY];
 
-    NSButton* link = [NSButton buttonWithTitle:@"项目仓库" target:self action:@selector(openGitHub:)];
+    NSButton* link = [NSButton buttonWithTitle:mceL("repo") target:self action:@selector(openGitHub:)];
     [link setBordered:NO];
-    [link setAttributedTitle:mceLinkTitle(@"项目仓库")];
+    [link setAttributedTitle:mceLinkTitle(mceL("repo"))];
     [linkRow addArrangedSubview:link];
 
-    NSButton* eula = [NSButton buttonWithTitle:@"Minecraft 官方 EULA" target:self action:@selector(openEULA:)];
+    NSButton* eula = [NSButton buttonWithTitle:mceL("eula") target:self action:@selector(openEULA:)];
     [eula setBordered:NO];
-    [eula setAttributedTitle:mceLinkTitle(@"Minecraft 官方 EULA")];
+    [eula setAttributedTitle:mceLinkTitle(mceL("eula"))];
     [linkRow addArrangedSubview:eula];
 
-    NSButton* privacy = [NSButton buttonWithTitle:@"隐私政策" target:self action:@selector(showPrivacy:)];
+    NSButton* privacy = [NSButton buttonWithTitle:mceL("privacy") target:self action:@selector(showPrivacy:)];
     [privacy setBordered:NO];
-    [privacy setAttributedTitle:mceLinkTitle(@"隐私政策")];
+    [privacy setAttributedTitle:mceLinkTitle(mceL("privacy"))];
     [linkRow addArrangedSubview:privacy];
     [st addArrangedSubview:linkRow];
 
-    NSTextField* disc = [NSTextField wrappingLabelWithString:@"本产品与 Mojang Synergies AB 及 Microsoft 无关。\nMinecraft 是 Mojang Synergies AB 的商标。"];
+    NSTextField* disc = [NSTextField wrappingLabelWithString:mceL("disclaimer")];
     [disc setFont:[NSFont systemFontOfSize:11]];
     [disc setTextColor:[NSColor secondaryLabelColor]];
     [disc setAlignment:NSTextAlignmentCenter];
@@ -654,8 +847,10 @@ We rely on your consent for Usage Statistics. You may withdraw consent and reque
     // 按内容实际高度自适应窗口，避免底部大片留白
     [st layoutSubtreeIfNeeded];
     NSSize fit = [st fittingSize];
-    [w setContentSize:NSMakeSize(460, fit.height + 24)];
-    [st setFrame:NSMakeRect((460 - fit.width) / 2.0, 12, fit.width, fit.height)];
+    CGFloat ww = fit.width + 24;
+    if (ww < 460) ww = 460;
+    [w setContentSize:NSMakeSize(ww, fit.height + 24)];
+    [st setFrame:NSMakeRect((ww - fit.width) / 2.0, 12, fit.width, fit.height)];
 
     [w makeKeyAndOrderFront:nil];
 }
@@ -691,6 +886,37 @@ static BOOL mcePrivacyLocaleGuessCN(void) {
     return NO;
 }
 
+static void mceResolveRegion(void (^cb)(int region)) {
+    fprintf(stderr, "REGDBG: mceResolveRegion called, cached=%d\n", g_mcePrivacyRegion);
+    const char* force = getenv("MCPE_PRIVACY_REGION");
+    if (force) {
+        g_mcePrivacyRegion = strcmp(force, "intl") == 0 ? 2 : 1;
+    }
+    if (g_mcePrivacyRegion != 0) { cb(g_mcePrivacyRegion); return; }
+    // 先按 IP 归属地判定（ipapi.co），失败则回退到系统 locale / 时区
+    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://ipapi.co/json/"]];
+    [req setTimeoutInterval:2.0];
+    NSURLSessionDataTask* task = [[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
+        int region = 0;
+        if (data && !err) {
+            id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if ([obj isKindOfClass:[NSDictionary class]]) {
+                id cc = ((NSDictionary*)obj)[@"country_code"];
+                if ([cc isKindOfClass:[NSString class]])
+                    region = [cc caseInsensitiveCompare:@"CN"] == NSOrderedSame ? 1 : 2;
+            }
+        }
+        if (region == 0) region = mcePrivacyLocaleGuessCN() ? 1 : 2;
+        g_mcePrivacyRegion = region;
+        fprintf(stderr, "REGDBG: completion region=%d err=%s data=%lu\n", region, err ? [[err localizedDescription] UTF8String] : "none", data ? (unsigned long)data.length : 0ul);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            fprintf(stderr, "REGDBG: calling cb on main (region=%d)\n", region);
+            cb(region);
+        });
+    }];
+    [task resume];
+}
+
 - (void)presentPrivacyWindow:(BOOL)isCN {
     NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 540, 500)
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
@@ -714,34 +940,9 @@ static BOOL mcePrivacyLocaleGuessCN(void) {
 }
 
 - (void)showPrivacy:(id)sender {
-    const char* force = getenv("MCPE_PRIVACY_REGION");
-    if (force) {
-        g_mcePrivacyRegion = strcmp(force, "intl") == 0 ? 2 : 1;
-    }
-    if (g_mcePrivacyRegion != 0) {
-        [self presentPrivacyWindow:(g_mcePrivacyRegion == 1)];
-        return;
-    }
-    // 先按 IP 归属地判定（ipapi.co），失败则回退到系统 locale / 时区
-    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://ipapi.co/json/"]];
-    [req setTimeoutInterval:2.0];
-    NSURLSessionDataTask* task = [[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
-        int region = 0;
-        if (data && !err) {
-            id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-            if ([obj isKindOfClass:[NSDictionary class]]) {
-                id cc = ((NSDictionary*)obj)[@"country_code"];
-                if ([cc isKindOfClass:[NSString class]])
-                    region = [cc caseInsensitiveCompare:@"CN"] == NSOrderedSame ? 1 : 2;
-            }
-        }
-        if (region == 0) region = mcePrivacyLocaleGuessCN() ? 1 : 2;
-        g_mcePrivacyRegion = region;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self presentPrivacyWindow:(region == 1)];
-        });
-    }];
-    [task resume];
+    mceResolveRegion(^(int region) {
+        [self presentPrivacyWindow:(region == 1)];
+    });
 }
 
 static NSString* const kMCEStatEnabledKey = @"MCEUsageStatsEnabled";
@@ -773,11 +974,21 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
     return d && [d writeToFile:path atomically:YES];
 }
 
+- (void)changeLanguage:(id)sender {
+    NSPopUpButton* pop = (NSPopUpButton*)sender;
+    NSArray* codes = @[@"zh-Hans", @"zh-Hant", @"en", @"ja", @"fr", @"de", @"ru", @"es", @"it"];
+    NSInteger idx = [pop indexOfSelectedItem];
+    if (idx >= 0 && idx < (NSInteger)codes.count) {
+        [[NSUserDefaults standardUserDefaults] setObject:codes[idx] forKey:@"MCELanguage"];
+        [[NSUserDefaults standardUserDefaults] synchronize];
+    }
+}
+
 - (void)showSettings:(id)sender {
     NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 520, 320)
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
                                                 backing:NSBackingStoreBuffered defer:NO];
-    [w setTitle:@"设置"];
+    [w setTitle:mceL("settings_title")];
     [w setReleasedWhenClosed:NO];
     [w center];
 
@@ -786,26 +997,42 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
     [st setAlignment:NSLayoutAttributeLeading];
     [st setSpacing:8];
 
-    NSButton* cb = [NSButton checkboxWithTitle:@"使用统计" target:self action:@selector(toggleStats:)];
+    NSStackView* langRow = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 480, 26)];
+    [langRow setOrientation:NSUserInterfaceLayoutOrientationHorizontal];
+    [langRow setSpacing:8];
+    NSTextField* langLabel = [NSTextField labelWithString:mceL("language")];
+    [langLabel setFont:[NSFont systemFontOfSize:13]];
+    [langRow addArrangedSubview:langLabel];
+    NSPopUpButton* langPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 180, 26) pullsDown:NO];
+    NSArray* langCodes = @[@"zh-Hans", @"zh-Hant", @"en", @"ja", @"fr", @"de", @"ru", @"es", @"it"];
+    [langPop addItemsWithTitles:@[@"简体中文", @"繁體中文", @"English", @"日本語", @"Français", @"Deutsch", @"Русский", @"Español", @"Italiano"]];
+    NSUInteger curIdx = [langCodes indexOfObject:[NSString stringWithUTF8String:mceLangCode()]];
+    if (curIdx != NSNotFound) [langPop selectItemAtIndex:(NSInteger)curIdx];
+    [langPop setTarget:self];
+    [langPop setAction:@selector(changeLanguage:)];
+    [langRow addArrangedSubview:langPop];
+    [st addArrangedSubview:langRow];
+
+    NSButton* cb = [NSButton checkboxWithTitle:mceL("stats") target:self action:@selector(toggleStats:)];
     [cb setState:mceUsageStatsEnabled() ? NSControlStateValueOn : NSControlStateValueOff];
     [st addArrangedSubview:cb];
 
-    NSTextField* expl = [NSTextField wrappingLabelWithString:@"开启后，本应用会向我们的统计服务器发送随机安装标识符、在线状态、累计使用时长和版本号。我们不会读取您的微软账号、存档或游戏内容。您可以随时关闭此开关。"];
+    NSTextField* expl = [NSTextField wrappingLabelWithString:mceL("stats_desc")];
     [expl setFont:[NSFont systemFontOfSize:12]];
     [expl setTextColor:[NSColor secondaryLabelColor]];
     [expl.widthAnchor constraintEqualToConstant:470].active = YES;
     [st addArrangedSubview:expl];
 
-    NSTextField* mail = [NSTextField labelWithString:@"联系邮箱：SilentStudio@Feedback.email.cn"];
+    NSTextField* mail = [NSTextField labelWithString:mceL("email_line")];
     [mail setFont:[NSFont systemFontOfSize:12]];
     [st addArrangedSubview:mail];
 
-    NSButton* pv = [NSButton buttonWithTitle:@"隐私政策" target:self action:@selector(showPrivacy:)];
+    NSButton* pv = [NSButton buttonWithTitle:mceL("privacy") target:self action:@selector(showPrivacy:)];
     [pv setBordered:NO];
-    [pv setAttributedTitle:mceLinkTitle(@"隐私政策")];
+    [pv setAttributedTitle:mceLinkTitle(mceL("privacy"))];
     [st addArrangedSubview:pv];
 
-    NSTextField* ghNote = [NSTextField wrappingLabelWithString:@"GitHub Issues 仅用于一般性问题，请勿在 Issues 中提交包含个人信息或敏感内容的请求。"];
+    NSTextField* ghNote = [NSTextField wrappingLabelWithString:mceL("issues_note")];
     [ghNote setFont:[NSFont systemFontOfSize:11]];
     [ghNote setTextColor:[NSColor secondaryLabelColor]];
     [ghNote.widthAnchor constraintEqualToConstant:470].active = YES;
@@ -821,45 +1048,67 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
     [w makeKeyAndOrderFront:nil];
 }
 
+static NSString* mceStatsTitle(int region) {
+    return region == 1 ? @"使用统计" : @"Usage Statistics";
+}
+static NSString* mceStatsBody(int region) {
+    if (region == 1)
+        return @"开启使用统计即表示您确认：您已年满 14 周岁，或已获得父母/监护人的同意。我们仅发送随机安装标识符、在线状态、累计使用时长和版本号，不会读取您的微软账号、存档或游戏内容。";
+    return @"By enabling Usage Statistics, you confirm that you are at least the applicable age of digital consent in your jurisdiction, or that you have obtained consent from your parent or guardian. We only send a randomly generated installation identifier, online status, cumulative usage time and version number. We do not read your Microsoft account, saves, or game content.";
+}
+static NSString* mceStatsEnableButton(int region) { return region == 1 ? @"确认开启" : @"Enable"; }
+static NSString* mceStatsCancelButton(int region) { return region == 1 ? @"取消" : @"Cancel"; }
+
 - (void)toggleStats:(id)sender {
     NSButton* cb = (NSButton*)sender;
     if (cb.state == NSControlStateValueOn) {
-        NSAlert* alert = [[NSAlert alloc] init];
-        [alert setMessageText:@"开启使用统计"];
-        [alert setInformativeText:@"开启使用统计即表示您确认：您已年满 14 周岁，或已获得父母/监护人的同意。我们仅发送随机安装标识符、在线状态、累计使用时长和版本号，不会读取您的微软账号、存档或游戏内容。"];
-        [alert addButtonWithTitle:@"确认开启"];
-        [alert addButtonWithTitle:@"取消"];
-        if ([alert runModal] != NSAlertFirstButtonReturn) {
-            cb.state = NSControlStateValueOff;
-            return;
-        }
-        NSDictionary* st = @{ @"enabled": @YES,
-                              @"consentAt": [[NSISO8601DateFormatter new] stringFromDate:[NSDate date]],
-                              @"installId": [[NSUUID UUID] UUIDString] };
-        mceUsageStatsSave(st);
+        mceResolveRegion(^(int region) {
+            NSAlert* alert = [[NSAlert alloc] init];
+            [alert setMessageText:mceL("stats")];
+            [alert setInformativeText:mceL("consent_body")];
+            [alert addButtonWithTitle:mceL("enable")];
+            [alert addButtonWithTitle:mceL("cancel")];
+            if ([alert runModal] != NSAlertFirstButtonReturn) {
+                cb.state = NSControlStateValueOff;
+                return;
+            }
+            mceStatsSaveConsent(YES);
+        });
     } else {
         [[NSFileManager defaultManager] removeItemAtPath:mceUsageStatsPath() error:nil];
-
-        NSAlert* done = [[NSAlert alloc] init];
-        [done setMessageText:@"已停止统计"];
-        [done setInformativeText:@"已停止统计，关闭前数据可联系邮箱删除：SilentStudio@Feedback.email.cn"];
-        [done addButtonWithTitle:@"好"];
-        [done runModal];
+        mceResolveRegion(^(int region) {
+            NSAlert* done = [[NSAlert alloc] init];
+            if (region == 1) {
+                [done setMessageText:mceL("stopped_title")];
+                [done setInformativeText:mceL("stopped_body")];
+                [done addButtonWithTitle:mceL("ok")];
+            } else {
+                [done setMessageText:@"Usage statistics stopped"];
+                [done setInformativeText:@"Usage statistics is now off. To delete data collected before you turned it off, contact silentstudio@feedback.email.cn."];
+                [done addButtonWithTitle:@"OK"];
+            }
+            [done runModal];
+        });
     }
 }
 
 - (void)promptStatsIfNeeded {
     if ([[NSFileManager defaultManager] fileExistsAtPath:mceUsageStatsPath()]) return;
-    NSAlert* alert = [[NSAlert alloc] init];
-    [alert setMessageText:@"使用统计"];
-    [alert setInformativeText:@"开启使用统计即表示您确认：您已年满 14 周岁，或已获得父母/监护人的同意。我们仅发送随机安装标识符、在线状态、累计使用时长和版本号，不会读取您的微软账号、存档或游戏内容。"];
-    [alert addButtonWithTitle:@"确认开启"];
-    [alert addButtonWithTitle:@"取消"];
-    if ([alert runModal] == NSAlertFirstButtonReturn) {
-        mceStatsSaveConsent(YES);
-    } else {
-        mceStatsSaveConsent(NO);
-    }
+    mceResolveRegion(^(int region) {
+        fprintf(stderr, "REGDBG: prompt block region=%d, showing alert\n", region);
+        NSAlert* alert = [[NSAlert alloc] init];
+        [alert setMessageText:mceL("stats")];
+        [alert setInformativeText:mceL("consent_body")];
+        [alert addButtonWithTitle:mceL("enable")];
+        [alert addButtonWithTitle:mceL("cancel")];
+        NSModalResponse res = [alert runModal];
+        fprintf(stderr, "REGDBG: runModal returned %ld\n", (long)res);
+        if (res == NSAlertFirstButtonReturn) {
+            mceStatsSaveConsent(YES);
+        } else {
+            mceStatsSaveConsent(NO);
+        }
+    });
 }
 
 @end
