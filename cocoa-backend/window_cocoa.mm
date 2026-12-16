@@ -342,43 +342,93 @@ static NSAttributedString* mceLinkTitle(NSString* str) {
 @interface MCEAppMenuHandler : NSObject
 - (void)showAbout:(id)sender;
 - (void)showPrivacy:(id)sender;
+- (void)showSettings:(id)sender;
 - (void)openGitHub:(id)sender;
 @end
 
 static const char* kMCEPrivacyTextCN = R"MCEPRIVACY(
 Minecraft on macOS 隐私政策
-
 更新日期：2026 年 12 月 16 日
+生效日期：2026 年 12 月 16 日
 
-SilentStudio（下称“我们”）是「Minecraft on macOS」（下称“本应用”）的开发者。我们重视您的个人信息保护。依据《中华人民共和国个人信息保护法》《中华人民共和国网络安全法》《中华人民共和国数据安全法》等法律法规，我们制定本政策，说明您在使用本应用时我们如何对待您的个人信息。
+SilentStudio（下称“我们”）是“Minecraft on macOS”（下称“本应用”）的开源开发者团队。本应用是面向 macOS 的第三方兼容层，与 Mojang Synergies AB 及 Microsoft 无任何关联，也未获得其认可或授权。Minecraft 是 Mojang Synergies AB 的商标。
 
-一、适用范围
-本政策适用于本应用（Minecraft on macOS）的 macOS 版本。本应用是开源的第三方兼容层，与 Mojang Synergies AB 及 Microsoft 无关联。Minecraft 是 Mojang Synergies AB 的商标。
+我们依据《中华人民共和国个人信息保护法》（下称“PIPL”）、《中华人民共和国网络安全法》《中华人民共和国数据安全法》等法律法规制定本政策，说明您在使用本应用时，我们如何对待您的个人信息。
 
-二、我们收集哪些信息
-本应用本身不收集、不存储、不上传您的个人信息。
-1. 本应用无需注册账号即可单机使用；
-2. 本应用不接入广告、统计或崩溃上报类 SDK，不会获取设备标识符、位置、通讯录、相机或麦克风等信息；
-3. 为运行游戏，本应用会在您的设备本地保存游戏设置、存档和日志（位于 ~/Library/Application Support/mcpelauncher/）。这些数据仅保存在您的设备上，我们无法访问。
+本政策仅适用于中国大陆用户，且仅适用于本应用 macOS 版本。
+如果您位于中国大陆以外，请参阅我们的英文版隐私政策。项目网站、代码仓库及您主动使用的 Microsoft / Mojang 服务，适用其各自的规则，不适用本政策。
 
-三、使用统计
-为统计本项目的使用情况，本应用会在您使用期间向我们的服务器发送以下不含个人身份信息的数据：随机生成的匿名安装标识符（与您的微软账号无关）、在线状态、累计使用时长及应用版本号。
-我们仅将这些数据用于统计用户总量、当前在线人数和累计使用时长等，并可能在我们的网站上对外展示。我们不会读取或上传您的微软账号、游戏存档等任何游戏信息，也不会用上述数据识别您的身份。
+一、我们处理哪些信息
+本应用的单机功能无需注册账号即可使用。我们不接入广告、统计或崩溃上报类第三方 SDK，不会获取系统设备标识符（如 IDFA、MAC 地址）、位置、通讯录、相机或麦克风等信息。我们仅处理以下信息：
 
-四、微软账号登录
-您可以选择登录 Microsoft 账号以使用 Xbox Live、商城或联机等功能。该登录由 Microsoft 提供并受 Microsoft 隐私声明约束。我们不会接触您的密码；登录产生的凭据由 Microsoft 的组件保存在本机。
+（一）本地游戏数据（不离开您的设备）
+为运行游戏，本应用会在您的设备本地保存游戏设置、存档和日志，路径为：
+~/Library/Application Support/mcpelauncher/
+这些数据仅保存在您的设备上，我们无法访问、读取或上传。
 
-五、对外提供
-除您使用的 Microsoft / Mojang 官方服务外，我们不会向任何第三方提供您的个人信息。使用统计的汇总结果（如总用户数、当前在线人数）可能对外公布。
+（二）使用统计数据（去标识化信息，需您主动开启）
+为统计开源项目的使用情况，在您主动开启“使用统计”功能后，本应用会向位于中华人民共和国大陆境内的统计服务器发送以下信息：
+• 随机生成的安装标识符（由本应用随机生成，并非系统设备标识符，与您的 Microsoft 账号无关）；
+• 在线状态；
+• 累计使用时长；
+• 本应用版本号。
+我们仅将上述信息用于统计用户总量、当前在线人数和累计使用时长，并可能在项目网站或代码仓库中展示汇总结果。我们不会读取或上传您的 Microsoft 账号、游戏存档或其他游戏内容。
+特别说明：该安装标识符具有持续性，可与同一设备上的多次使用记录相关联，因此属于去标识化信息，而非匿名化信息。我们不会将其与您的 Microsoft 账号关联，也不会用于识别您的真实身份，但依据 PIPL，我们仍按个人信息保护标准对其进行管理，并为您提供本政策第四部分所述的控制方式。
+使用统计功能默认关闭。在您未主动开启前，我们不会生成或发送安装标识符及上述统计数据。
 
-六、您的权利
-依据《中华人民共和国个人信息保护法》，您对个人信息享有查阅、复制、更正、补充、删除等权利。由于我们本身不收集您的个人信息，您可以删除本地数据（~/Library/Application Support/mcpelauncher/）以行使删除权；您也可以联系我们，要求停止或删除与使用统计相关的匿名标识符及数据。
+（三）服务器访问日志（安全与故障排查）
+统计服务器在接收请求时，会记录访问日志，包括 IP 地址、请求时间、User-Agent、请求路径。我们仅将这些日志用于服务器安全审计、故障排查和防止滥用，不用于用户画像、统计展示或识别用户身份。日志按《中华人民共和国网络安全法》要求留存不少于六个月，期限届满后删除或脱敏处理。
 
-七、未成年人保护
-如您是未满十四周岁的未成年人，请在监护人陪同下阅读本政策并使用本应用。
+二、处理使用统计数据的合法性基础与简化安排
+我们处理使用统计数据的合法性基础是PIPL 第十三条第（一）项规定的“取得个人的同意”。
+本项目为开源非商业项目。在我们处理个人信息数量不足 10 万人时，我们依据《小型个人信息处理者个人信息保护简化措施规定》采取简化告知与响应安排，但不会降低对您基本权利的保护标准。如未来处理规模发生重大变化，我们将相应调整本政策。
+拒绝或关闭使用统计，不会影响本应用的单机功能，也不会导致任何功能降级。
 
-八、政策更新与联系方式
-本政策如有更新，将在项目仓库（github.com/SilentCodeTeams/Minecraft-on-macOS）公布。如对本政策有任何疑问，请通过 GitHub Issues 与我们联系。
+三、Microsoft 账号登录
+您可以选择登录 Microsoft 账号，以使用 Xbox Live、商城或联机等功能。该登录由 Microsoft 提供，并受 Microsoft 隐私声明约束。
+• 我们不会接触您的密码；
+• 登录产生的凭据由 Microsoft 的组件保存在您的本机；
+• 我们的使用统计服务器不接收您的 Microsoft 账号标识符或登录凭据；
+• 您使用 Microsoft / Mojang 服务时产生的数据处理，由 Microsoft 按其隐私声明处理，可能涉及境外，请同时参阅其隐私声明。
+
+四、您的权利与控制方式
+依据 PIPL，您对个人信息享有查阅、复制、更正、补充、删除、撤回同意以及要求解释说明等权利。具体行使方式如下：
+1. 开启与关闭使用统计：您可以在应用设置中随时开启或关闭“使用统计”。关闭后，我们将立即停止后续收集，应用端同时停止心跳并删除或停用本地安装标识符。
+2. 撤回同意：关闭使用统计即视为撤回同意。对于关闭前已收集的安装标识符及关联使用记录，您可通过本政策第九部分的联系方式要求删除。
+3. 删除本地数据：您可以直接删除 ~/Library/Application Support/mcpelauncher/ 路径下的文件，以清除本地设置、存档和日志。
+4. 服务器端数据的查阅、更正、删除：您可通过第九部分的非公开联系方式提出请求。我们将在收到请求后 15 个工作日内完成核验并处理，不收取费用。核验时我们不会要求您提供超出必要范围的身份信息。
+5. 解释说明：如您对本政策或我们的处理规则有疑问，可通过第九部分联系方式要求我们作出解释说明。
+
+五、对外提供、转让与公开披露
+除您主动使用的 Microsoft / Mojang 官方服务外，我们不会向任何第三方提供您的个人信息。
+我们不会出售您的个人信息。使用统计的汇总结果（如总用户数、当前在线人数）可能在项目网站或代码仓库展示，但当汇总样本过小（例如当前在线人数低于 5 人）时，我们仅展示“少于 5 人”或区间，不展示精确数值，避免通过汇总结果识别特定设备或个人。
+如未来发生合并、分立、解散或项目移交，涉及个人信息转移的，我们将告知您接收方信息，并要求接收方继续受本政策约束；变更处理目的的，将重新取得您的同意。
+
+六、数据存储地点与期限
+存储地点：我们的使用统计服务器由 SilentStudio 运营，位于中华人民共和国大陆境内；如使用境内云服务商提供基础设施，其仅按我们的指令处理，不用于其他目的。本应用自身收集的使用统计数据仅存储于中国大陆，不向境外传输。本地游戏数据始终保存在您的设备上。您主动使用 Microsoft / Mojang 服务时，相关数据由 Microsoft 处理，不属本政策所述我方统计处理。
+存储期限：
+• 本地游戏数据：由您自行控制，直至您在设备上删除；
+• 安装标识符及关联的使用统计数据：服务器端保留 12 个月，期限届满后删除或进行不可逆聚合处理，使其无法再与特定设备关联；
+• 服务器访问日志：按《网络安全法》要求留存不少于六个月，期限届满后删除或脱敏。
+我们不会在实现上述目的所必需的最短时间之外保留信息。
+
+七、数据安全
+我们采取传输加密、服务器访问权限控制、将安装标识符与 Microsoft 账号隔离处理等措施，防止使用统计数据被未经授权访问、泄露、篡改或丢失。
+如发生个人信息安全事件，我们将按 PIPL 要求及时告知您事件基本情况、可能影响、已采取的处置措施及您可采取的补救措施，并按规定向主管部门报告。
+
+八、未成年人保护
+本应用不面向不满十四周岁的未成年人，我们不会主动收集其个人信息。单机使用本应用不需要进行年龄确认，也不需要开启使用统计。
+使用统计功能默认关闭。当您主动开启使用统计功能时，即表示您确认：您已年满十四周岁，或已获得父母或其他监护人的同意。该确认通过开启统计时的弹窗完成，我们不会进行实名认证，也不会因此额外收集您的身份信息。
+如监护人发现未成年人未经同意开启使用统计，可通过第九部分联系方式要求我们删除相关数据，我们将在核验后及时处理。
+
+九、政策更新与联系方式
+本政策如有更新，将在项目仓库（github.com/SilentCodeTeams/Minecraft-on-macOS）公布。
+如更新涉及处理目的、数据类型或同意范围的实质性变化，我们将通过应用内通知等可触达方式告知您，并在必要时重新取得您的同意。
+隐私请求、撤回同意、删除数据及其他个人信息相关问题，请通过以下非公开渠道联系我们：
+• 邮箱：SilentStudio@Feedback.email.cn
+• 项目仓库：https://github.com/SilentCodeTeams/Minecraft-on-macOS
+公开的 GitHub Issues 仅用于一般性问题，请勿在 Issues 中提交包含个人信息或敏感内容的请求。
+如您认为我们的处理行为侵犯了您的合法权益，也可以向网信部门等监管机构投诉或举报。
 )MCEPRIVACY";
 
 static const char* kMCEPrivacyTextIntl = R"MCEPRIVACY(
@@ -573,6 +623,111 @@ static BOOL mcePrivacyLocaleGuessCN(void) {
     }];
     [task resume];
 }
+
+static NSString* const kMCEStatEnabledKey = @"MCEUsageStatsEnabled";
+static NSString* const kMCEStatConsentKey = @"MCEUsageStatsConsentTime";
+static NSString* const kMCEStatInstallIDKey = @"MCEUsageStatsInstallID";
+
+static NSString* mceUsageStatsPath(void) {
+    NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/mcpelauncher"];
+    return [dir stringByAppendingPathComponent:@"usage-stats.json"];
+}
+
+static NSDictionary* mceUsageStatsLoad(void) {
+    NSData* d = [NSData dataWithContentsOfFile:mceUsageStatsPath()];
+    if (!d) return nil;
+    id obj = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+    return [obj isKindOfClass:[NSDictionary class]] ? obj : nil;
+}
+
+static BOOL mceUsageStatsEnabled(void) {
+    NSDictionary* st = mceUsageStatsLoad();
+    return st && [st[@"enabled"] boolValue];
+}
+
+static BOOL mceUsageStatsSave(NSDictionary* st) {
+    NSString* path = mceUsageStatsPath();
+    [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
+                              withIntermediateDirectories:YES attributes:nil error:nil];
+    NSData* d = [NSJSONSerialization dataWithJSONObject:st options:NSJSONWritingPrettyPrinted error:nil];
+    return d && [d writeToFile:path atomically:YES];
+}
+
+- (void)showSettings:(id)sender {
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 520, 320)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                backing:NSBackingStoreBuffered defer:NO];
+    [w setTitle:@"设置"];
+    [w setReleasedWhenClosed:NO];
+    [w center];
+
+    NSStackView* st = [[NSStackView alloc] initWithFrame:NSMakeRect(20, 16, 480, 280)];
+    [st setOrientation:NSUserInterfaceLayoutOrientationVertical];
+    [st setAlignment:NSLayoutAttributeLeading];
+    [st setSpacing:8];
+
+    NSButton* cb = [NSButton checkboxWithTitle:@"使用统计（默认关闭）" target:self action:@selector(toggleStats:)];
+    [cb setState:mceUsageStatsEnabled() ? NSControlStateValueOn : NSControlStateValueOff];
+    [st addArrangedSubview:cb];
+
+    NSTextField* expl = [NSTextField wrappingLabelWithString:@"开启后，本应用会向我们的统计服务器发送随机安装标识符、在线状态、累计使用时长和版本号。我们不会读取您的微软账号、存档或游戏内容。您可以随时关闭此开关。"];
+    [expl setFont:[NSFont systemFontOfSize:12]];
+    [expl setTextColor:[NSColor secondaryLabelColor]];
+    [expl.widthAnchor constraintEqualToConstant:470].active = YES;
+    [st addArrangedSubview:expl];
+
+    NSTextField* mail = [NSTextField labelWithString:@"联系邮箱：SilentStudio@Feedback.email.cn"];
+    [mail setFont:[NSFont systemFontOfSize:12]];
+    [st addArrangedSubview:mail];
+
+    NSButton* pv = [NSButton buttonWithTitle:@"隐私政策" target:self action:@selector(showPrivacy:)];
+    [pv setBordered:NO];
+    [pv setAttributedTitle:mceLinkTitle(@"隐私政策")];
+    [st addArrangedSubview:pv];
+
+    NSTextField* ghNote = [NSTextField wrappingLabelWithString:@"GitHub Issues 仅用于一般性问题，请勿在 Issues 中提交包含个人信息或敏感内容的请求。"];
+    [ghNote setFont:[NSFont systemFontOfSize:11]];
+    [ghNote setTextColor:[NSColor secondaryLabelColor]];
+    [ghNote.widthAnchor constraintEqualToConstant:470].active = YES;
+    [st addArrangedSubview:ghNote];
+
+    [[w contentView] addSubview:st];
+
+    [st layoutSubtreeIfNeeded];
+    NSSize fit = [st fittingSize];
+    [w setContentSize:NSMakeSize(520, fit.height + 32)];
+    [st setFrame:NSMakeRect(24, 16, fit.width, fit.height)];
+
+    [w makeKeyAndOrderFront:nil];
+}
+
+- (void)toggleStats:(id)sender {
+    NSButton* cb = (NSButton*)sender;
+    if (cb.state == NSControlStateValueOn) {
+        NSAlert* alert = [[NSAlert alloc] init];
+        [alert setMessageText:@"开启使用统计"];
+        [alert setInformativeText:@"开启使用统计即表示您确认：您已年满 14 周岁，或已获得父母/监护人的同意。我们仅发送随机安装标识符、在线状态、累计使用时长和版本号，不会读取您的微软账号、存档或游戏内容。"];
+        [alert addButtonWithTitle:@"确认开启"];
+        [alert addButtonWithTitle:@"取消"];
+        if ([alert runModal] != NSAlertFirstButtonReturn) {
+            cb.state = NSControlStateValueOff;
+            return;
+        }
+        NSDictionary* st = @{ @"enabled": @YES,
+                              @"consentAt": [[NSISO8601DateFormatter new] stringFromDate:[NSDate date]],
+                              @"installId": [[NSUUID UUID] UUIDString] };
+        mceUsageStatsSave(st);
+    } else {
+        [[NSFileManager defaultManager] removeItemAtPath:mceUsageStatsPath() error:nil];
+
+        NSAlert* done = [[NSAlert alloc] init];
+        [done setMessageText:@"已停止统计"];
+        [done setInformativeText:@"已停止统计，关闭前数据可联系邮箱删除：SilentStudio@Feedback.email.cn"];
+        [done addButtonWithTitle:@"好"];
+        [done runModal];
+    }
+}
+
 @end
 
 static MCEAppMenuHandler* g_mceMenuHandler = nil;
@@ -591,6 +746,8 @@ static void mceInstallMainMenu(void) {
     [appMenu addItemWithTitle:[@"关于 " stringByAppendingString:appName]
                        action:@selector(showAbout:)
                 keyEquivalent:@""].target = g_mceMenuHandler;
+    NSMenuItem* settingsItem = [appMenu addItemWithTitle:@"设置…" action:@selector(showSettings:) keyEquivalent:@","];
+    settingsItem.target = g_mceMenuHandler;
     [appMenu addItem:[NSMenuItem separatorItem]];
     [appMenu addItemWithTitle:@"隐藏 Minecraft" action:@selector(hide:) keyEquivalent:@"h"];
     NSMenuItem* hideOthers = [appMenu addItemWithTitle:@"隐藏其他" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
