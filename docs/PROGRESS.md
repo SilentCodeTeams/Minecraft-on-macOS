@@ -93,3 +93,13 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - LOOPERDBG pollhit 全程仅 3 次（fd9×2, fd7×1），停住后再无事件 → 等待的「完成消息」没被 post
 - 另：kMaxFbo 256→65536 扩展后 lookup 命中(69)，但纹理内容仍为黑（probe sum=0）→ 说明游戏画的 FBO 本身是黑的，不是查找失败
 - fbo-scan 扩到 1200 在 frame 6000/12000（跑到 40s 未到 6000 帧，未执行）
+
+
+## Round5
+
+- 检查 GL sync/fence：SYNCDBG 0 次（没有 glClientWaitSync），swappy 只被 hook 没被用
+- 9 个 Missing native symbol 在启动时出现（nativeInitializeXboxLive / nativeinitializeLibHttpClient / WebView_urlOperationSucceeded / PlayIntegrity etc）
+- hbui 资源: assets/assets/gui/dist/hbui/index-*.js (2.4MB) + gameplay bundles
+  → 加载界面很可能是 hbui 的 React app（有 loadingTaskState/loadingProgressPercent/loadingMessage 等）
+  → 推测：UI 在轮询一个 native loading task 状态，任务完不成 → 永远 loading
+- 下一步：找 loadingTaskState 的来源（hbui native binding / 哪个 native task），看它卡在哪
