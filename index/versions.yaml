@@ -1,8 +1,17 @@
 # Minecraft on macOS — 全部版本索引（index）
 # 应用「检查更新」读取：https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/index/versions.yaml
 schema: 1
-latest: 1.26.66
+latest: 1.26.71
 versions:
+  - version: 1.26.71
+    release_date: 2026-12-17
+    channel: stable
+    manifest: version/1.26.71/manifest.json
+    changelog: version/1.26.71/changelog.md
+    download: ""
+    downloads:
+      - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.71/Minecraft-on-macOS-1.26.71-arm64.dmg
+    sha256: "6ab16657d6146c703049deccbfe2dee69a5049f3c0d7a2323958ee20f9cb302a"
   - version: 1.26.66
     release_date: 2026-12-16
     channel: stable

@@ -286,3 +286,14 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - glTexSubImage2D hook：153 次，全是 tex1036/941 字形小块；无 1024x512 大块上传 → 排除
 - web 搜索无果（无类似已知 issue）
 - 用户观察：出现时机在 1/3 或 60-70% 不固定；60-70% 卡住后进度条未走完直接进游戏
+
+## Round19: 1.26.71 攻关（2026-12-17）
+
+1. **FMOD getVersion**：1.26.71 的 libminecraftpe 需要 `FMOD::System::getVersion(unsigned int*, unsigned int*)`；宿主 `libfmod.dylib` 没有 → launcher 对 `1.26.71*` 加 `-df`（用游戏自带 libfmod.so）
+2. **新增符号**：`AAsset_openFileDescriptor64`（fake_assetmanager，写 mkstemp fd）、`__pread64_chk`（libc-shim）
+3. **getauxval**：之前永远 return 0 → 实现 AT_PAGESZ→getpagesize()、AT_RANDOM、AT_CLKTCK、AT_PLATFORM
+4. **environ**：`{"environ", environ}` 应为 `&environ` → 修掉 libMallocRedirect constructor 的 SIGSEGV（lldb: fault addr 0x752f3d4854415043 = ASCII "CPATH=/u"）
+5. **堆错配**：libMallocRedirect.so (mimalloc) 与 libc++_shared 的 system malloc 相撞 → `pointer being freed was not allocated`。把 libMallocRedirect 的导出符号改名（malloc→mallod 等）+ libc-shim alias → 统一 system malloc
+6. **MAP_FIXED**：to_host_mmap_flags 把 MAP_FIXED 误写成 macOS 的 MAP_FILE（=0）→ 固定地址 mmap 失效 → __bzero 写 80MB PROT_NONE 区 → SIGBUS。改回 `ret |= MAP_FIXED`
+
+→ 1.26.71 进主菜单（73 FPS）✅
