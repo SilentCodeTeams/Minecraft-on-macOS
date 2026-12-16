@@ -4,9 +4,10 @@ function norm(s){return (s||'').replace(/\s+/g,' ').trim();}
 const keyByNorm = {}; Object.keys(MAP['en']).forEach(k=>keyByNorm[norm(k)]=k);
 window.siteLang = (new URLSearchParams(location.search)).get('lang') || localStorage.getItem('siteLang') || (navigator.language.startsWith('zh') ? (navigator.language.includes('Hant')||navigator.language.includes('TW')||navigator.language.includes('HK') ? 'zh-Hant':'zh-Hans') : 'en');
 if(!MAP[window.siteLang]) window.siteLang='en';
-function tr(s){ const k=keyByNorm[norm(s)]; return ((MAP[window.siteLang] && MAP[window.siteLang][k]) || MAP.en[k] || s); }
+function tr(s){ if(window.siteLang==='zh-Hans') return s; const k=keyByNorm[norm(s)]; return ((MAP[window.siteLang] && MAP[window.siteLang][k]) || MAP.en[k] || s); }
 window.siteTR = tr;
 window.applySiteLang = function(){
+  if(window.siteLang==='zh-Hans'){ document.documentElement.lang='zh-Hans'; return; }
   const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,null);
   let n; while((n=w.nextNode())){
     if(n.parentElement && (n.parentElement.tagName==='SCRIPT'||n.parentElement.tagName==='STYLE')) continue;
