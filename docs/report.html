@@ -3,69 +3,183 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Minecraft on macOS · 报告问题</title>
+<title>Minecraft on macOS · 反馈与支持</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; }
-  h1 { font-size: 26px; margin-bottom: 4px; }
-  .sub { color: #888; margin-top: 0; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0; }
-  .tabs a { border: 1px solid #888; border-radius: 999px; padding: 4px 12px; text-decoration: none; color: inherit; }
-  .tabs a.on { background: #0071e3; border-color: #0071e3; color: white; }
-  label { display: block; font-weight: 600; margin: 14px 0 4px; }
-  input, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid #8888; border-radius: 8px; }
-  textarea { min-height: 260px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-  .go { display: inline-block; margin-top: 16px; background: #0071e3; color: #fff; padding: 8px 16px; border-radius: 8px; text-decoration: none; }
-  .note { color: #888; font-size: 13px; margin-top: 8px; }
+  :root { color-scheme: light dark; --bg: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --card: #f5f5f7; --blue: #0071e3; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #000; --fg: #f5f5f7; --muted: #86868b; --line: #424245; --card: #1d1d1f; --blue: #2997ff; } }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--blue); }
+  .hero { min-height: 72vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px; }
+  .eyebrow { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; animation: up .6s ease both; }
+  .hero h1 { font-size: clamp(44px, 8vw, 88px); line-height: 1.02; letter-spacing: -.03em; font-weight: 700; margin: 0; animation: up .7s .05s ease both; }
+  .lede { max-width: 560px; font-size: 19px; line-height: 1.5; color: var(--muted); margin: 20px 0 0; animation: up .7s .12s ease both; }
+  .cta { display: inline-block; margin-top: 34px; background: var(--blue); color: #fff; text-decoration: none; padding: 12px 26px; border-radius: 980px; font-size: 17px; transition: transform .2s ease, opacity .2s ease; animation: up .7s .18s ease both; }
+  .cta:hover { transform: scale(1.04); opacity: .9; }
+  main { max-width: 980px; margin: 0 auto; padding: 0 24px 80px; }
+  h2 { font-size: clamp(26px, 4vw, 40px); letter-spacing: -.02em; margin: 70px 0 8px; }
+  .sub2 { color: var(--muted); margin: 0 0 22px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+  .tile { display: block; border: 1px solid var(--line); border-radius: 18px; padding: 18px; cursor: pointer; text-decoration: none; color: inherit; transition: transform .2s ease, border-color .2s ease, background .2s ease; }
+  .tile:hover { transform: translateY(-2px); border-color: var(--blue); }
+  .tile.on { border-color: var(--blue); background: var(--card); }
+  .tile b { display: block; font-size: 17px; margin: 6px 0 4px; }
+  .tile span { font-size: 12px; color: var(--muted); }
+  .emoji { font-size: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px 20px; margin-top: 22px; }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); }
+  select, textarea { width: 100%; margin-top: 6px; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  select:focus, textarea:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+  textarea { min-height: 120px; resize: vertical; }
+  .full { margin-top: 16px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 22px; }
+  .btn { border: 0; font: inherit; cursor: pointer; border-radius: 980px; padding: 12px 24px; text-decoration: none; transition: transform .2s ease, opacity .2s ease; }
+  .btn:hover { transform: scale(1.03); }
+  .btn-primary { background: var(--blue); color: #fff; }
+  .btn-ghost { background: var(--card); color: var(--fg); border: 1px solid var(--line); }
+  .note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 10px 0 0; }
+  details { margin-top: 26px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+  summary { cursor: pointer; font-weight: 600; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; color: var(--muted); background: var(--card); padding: 12px; border-radius: 10px; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 24px; }
+  @keyframes up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  .show { animation: up .5s ease both; }
 </style>
 </head>
 <body>
-<h1>Minecraft on macOS · 报告问题</h1>
-<p class="sub">Report an Issue · 选一个类别（URL 井号后面就是关键词）</p>
 
-<div class="tabs">
-  <a href="#bug" data-k="bug">🐞 Bug 报告</a>
-  <a href="#crash" data-k="crash">💥 崩溃</a>
-  <a href="#feature" data-k="feature">✨ 功能建议</a>
-  <a href="#translation" data-k="translation">🌐 翻译问题</a>
-  <a href="#other" data-k="other">💬 其他</a>
-</div>
+<section class="hero">
+  <div class="eyebrow">Minecraft on macOS</div>
+  <h1>反馈与支持</h1>
+  <p class="lede">告诉我们哪里出了问题，或你希望看到什么。选几个下拉菜单，我们会生成一份格式整齐的 GitHub Issue。</p>
+  <a class="cta" href="#form">开始填写 &darr;</a>
+</section>
 
-<label for="title">标题</label>
-<input id="title" value="">
-<label for="body">正文（可以直接改，下面的链接会同步更新）</label>
-<textarea id="body"></textarea>
+<main>
+  <h2>你想反馈什么？</h2>
+  <p class="sub2">也可以直接在网址后面加关键词，例如 report.html#crash</p>
+  <div class="tiles" id="tiles">
+    <a class="tile" data-k="bug"><span class="emoji">🐞</span><b>Bug 报告</b><span>功能不对、行为异常</span></a>
+    <a class="tile" data-k="crash"><span class="emoji">💥</span><b>崩溃</b><span>闪退、黑屏、卡死</span></a>
+    <a class="tile" data-k="feature"><span class="emoji">✨</span><b>功能建议</b><span>想要的新功能</span></a>
+    <a class="tile" data-k="translation"><span class="emoji">🌐</span><b>翻译问题</b><span>界面语言不对</span></a>
+    <a class="tile" data-k="other"><span class="emoji">💬</span><b>其他</b><span>其他反馈</span></a>
+  </div>
 
-<a class="go" id="go" target="_blank" rel="noopener">在 GitHub 上创建 Issue ↗</a>
-<p class="note">需要登录 GitHub 账号才能创建 issue（这个我们暂时没法绕过）。登录后点上面按钮即可，内容会自动填好。</p>
-<p><a href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues" target="_blank" rel="noopener">先搜一下已有 issue ↗</a></p>
+  <h2 id="form">细节</h2>
+  <p class="sub2">这些信息会填进 Issue，方便我们定位问题。</p>
+  <div class="grid">
+    <label>问题类型
+      <select id="type">
+        <option value="bug">Bug 报告</option>
+        <option value="crash">崩溃</option>
+        <option value="feature">功能建议</option>
+        <option value="translation">翻译问题</option>
+        <option value="other">其他</option>
+      </select>
+    </label>
+    <label>应用版本
+      <select id="version">
+        <option>1.26.66</option>
+        <option>1.21.72</option>
+        <option>更早版本</option>
+      </select>
+    </label>
+    <label>macOS 版本
+      <select id="os">
+        <option>macOS 27 (Tahoe)</option>
+        <option>macOS 26</option>
+        <option>macOS 15 (Sequoia)</option>
+        <option>macOS 14 (Sonoma)</option>
+        <option>macOS 13 (Ventura)</option>
+        <option>更早版本</option>
+      </select>
+    </label>
+    <label>芯片
+      <select id="chip">
+        <option>Apple M4</option>
+        <option>Apple M3</option>
+        <option>Apple M2</option>
+        <option>Apple M1</option>
+        <option>其他</option>
+      </select>
+    </label>
+    <label>渲染后端
+      <select id="backend">
+        <option>Metal</option>
+        <option>OpenGL (ANGLE)</option>
+        <option>不确定</option>
+      </select>
+    </label>
+    <label>复现频率
+      <select id="freq">
+        <option>每次都会</option>
+        <option>有时会</option>
+        <option>只遇到过一次</option>
+        <option>不适用</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="full">
+    <label>发生了什么 / 你希望什么
+      <textarea id="desc" placeholder="描述一下你遇到的情况，或者你想要的…"></textarea>
+    </label>
+  </div>
+
+  <div class="actions">
+    <a class="btn btn-primary" id="go" target="_blank" rel="noopener">在 GitHub 上创建 Issue ↗</a>
+    <button class="btn btn-ghost" id="copy" type="button">复制内容</button>
+    <a href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues" target="_blank" rel="noopener">先搜一下已有 issue</a>
+  </div>
+  <p class="note">需要登录 GitHub 账号才能创建 Issue；如果还没登录，GitHub 会带你登录，登录后会回到已经填好内容的 Issue 页面。截图：登录后在 GitHub 的正文框里**直接拖入或粘贴图片**即可，GitHub 会自动上传。</p>
+
+  <details>
+    <summary>预览将要提交的 Issue</summary>
+    <pre id="preview"></pre>
+  </details>
+</main>
+
+<footer>Minecraft on macOS · SilentStudio · 本页面为开源项目反馈入口，与 Mojang Synergies AB 及 Microsoft 无关。</footer>
 
 <script>
-const TPL = {
-  bug: { title: '[Bug] ', body: '### 发生了什么\n\n\n### 复现步骤\n1. \n2. \n3. \n\n### 期望结果\n\n\n### 环境\n- macOS: \n- 芯片: \n- 应用版本: 1.26.66\n- 渲染后端: Metal / OpenGL\n\n### 日志\n（/tmp/mc_app.log 里相关部分）\n' },
-  crash: { title: '[Crash] ', body: '### 崩溃现象\n\n\n### 复现步骤\n1. \n2. \n\n### 环境\n- macOS: \n- 芯片: \n- 应用版本: 1.26.66\n\n### 崩溃日志 / 堆栈\n（把日志贴在下面）\n' },
-  feature: { title: '[Feature] ', body: '### 想要的功能\n\n\n### 为什么需要\n\n\n### 其他说明\n' },
-  translation: { title: '[Translation] ', body: '### 语言\n\n\n### 哪里翻译不对 / 应该怎么翻\n\n\n### 截图（可选）\n' },
-  other: { title: '', body: '\n' }
+const TYPE = {
+  bug: { t: '[Bug] ', q: '### 发生了什么\n', q2: '### 期望结果\n' },
+  crash: { t: '[Crash] ', q: '### 崩溃现象\n', q2: '### 复现步骤\n' },
+  feature: { t: '[Feature] ', q: '### 想要的功能\n', q2: '### 为什么需要\n' },
+  translation: { t: '[Translation] ', q: '### 哪里翻译不对\n', q2: '### 建议的翻译\n' },
+  other: { t: '', q: '### 内容\n', q2: '' }
 };
-function apply() {
-  let k = (location.hash || '').replace('#', '') || 'bug';
-  if (!TPL[k]) k = 'bug';
-  const t = TPL[k];
-  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
-  document.getElementById('title').value = t.title;
-  document.getElementById('body').value = t.body;
-  update();
+const $ = id => document.getElementById(id);
+function currentType() { return $('type').value; }
+function buildBody() {
+  const ty = TYPE[currentType()];
+  const d = $('desc').value.trim();
+  let b = ty.q + (d || '') + '\n\n' + ty.q2 + '\n\n### 环境\n';
+  b += '- 应用版本: ' + $('version').value + '\n';
+  b += '- macOS: ' + $('os').value + '\n';
+  b += '- 芯片: ' + $('chip').value + '\n';
+  b += '- 渲染后端: ' + $('backend').value + '\n';
+  b += '- 复现频率: ' + $('freq').value + '\n';
+  return b;
 }
 function update() {
-  const tt = document.getElementById('title').value;
-  const bb = document.getElementById('body').value;
-  document.getElementById('go').href = 'https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues/new?title=' + encodeURIComponent(tt) + '&body=' + encodeURIComponent(bb);
+  const body = buildBody();
+  const title = TYPE[currentType()].t + ($('desc').value.split('\n')[0] || '').slice(0, 60);
+  $('preview').textContent = title + '\n\n' + body;
+  $('go').href = 'https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
+  document.querySelectorAll('.tile').forEach(a => a.classList.toggle('on', a.dataset.k === currentType()));
 }
-document.getElementById('title').addEventListener('input', update);
-document.getElementById('body').addEventListener('input', update);
-window.addEventListener('hashchange', apply);
-apply();
+function fromHash() {
+  const k = (location.hash || '').replace('#', '');
+  if (TYPE[k]) $('type').value = k;
+}
+document.querySelectorAll('.tile').forEach(a => a.addEventListener('click', () => { $('type').value = a.dataset.k; history.replaceState(null, '', '#' + a.dataset.k); update(); $('form').scrollIntoView({behavior:'smooth'}); }));
+['type','version','os','chip','backend','freq','desc'].forEach(id => $(id).addEventListener('input', update));
+$('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('preview').textContent); $('copy').textContent = '已复制'; setTimeout(() => $('copy').textContent = '复制内容', 1500); } catch(e) {} });
+window.addEventListener('hashchange', () => { fromHash(); update(); });
+fromHash(); update();
 </script>
 </body>
 </html>
