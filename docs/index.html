@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft on macOS</title>
+<meta name="description" content="在 Apple Silicon 上原生运行 Minecraft 基岩版。">
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --card:#f5f5f7; --blue:#0071e3; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --fg:#f5f5f7; --muted:#86868b; --line:#424245; --card:#1d1d1f; --blue:#2997ff; } }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue","PingFang SC",sans-serif; -webkit-font-smoothing:antialiased; }
+  a { color:var(--blue); text-decoration:none; }
+  .hero { min-height:74vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:0 24px; }
+  .eyebrow { font-size:13px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:0 0 16px; animation:up .6s ease both; }
+  h1 { font-size:clamp(44px,8vw,92px); letter-spacing:-.035em; line-height:1.03; margin:0; animation:up .7s .05s ease both; }
+  .lede { max-width:600px; font-size:20px; line-height:1.5; color:var(--muted); margin:20px auto 0; animation:up .7s .1s ease both; }
+  .ctas { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:30px; animation:up .7s .15s ease both; }
+  .btn { border-radius:980px; padding:12px 24px; font-size:16px; display:inline-block; transition:transform .2s ease, opacity .2s ease; }
+  .btn:hover { transform:scale(1.03); opacity:.9; }
+  .btn.primary { background:var(--blue); color:#fff; }
+  .btn.ghost { border:1px solid var(--line); }
+  main { max-width:920px; margin:0 auto; padding:0 24px 80px; }
+  h2 { font-size:clamp(28px,4.5vw,44px); letter-spacing:-.03em; margin:80px 0 10px; }
+  .sub { color:var(--muted); font-size:16px; margin:0 0 24px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
+  .card { border:1px solid var(--line); border-radius:16px; padding:18px; color:inherit; transition:transform .2s ease,border-color .2s ease; }
+  .card:hover { transform:translateY(-2px); border-color:var(--blue); }
+  .card b { display:block; font-size:16px; margin-bottom:4px; }
+  .card span { font-size:13px; color:var(--muted); }
+  .banner { border:1px solid var(--line); border-radius:20px; padding:28px; margin-top:70px; display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; }
+  .banner h2 { margin:0 0 6px; }
+  .banner p { margin:0; color:var(--muted); font-size:14px; }
+  footer { color:var(--muted); font-size:12px; text-align:center; padding:24px; }
+  @keyframes up { from { opacity:0; transform:translateY(16px);} to { opacity:1; transform:none;} }
+</style>
+</head>
+<body>
+<header class="hero">
+  <p class="eyebrow">SilentCodeTeams · SilentStudio</p>
+  <h1>Minecraft on macOS</h1>
+  <p class="lede">在 Apple Silicon 上原生运行 Minecraft 基岩版 —— 不用虚拟机，不用 Google Play，不经过启动器登录界面。</p>
+  <div class="ctas">
+    <a class="btn primary" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases" target="_blank" rel="noopener">下载最新版</a>
+    <a class="btn ghost" href="report.html">反馈与支持</a>
+    <a class="btn ghost" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
+  </div>
+</header>
+
+<main>
+  <h2>关于这个项目</h2>
+  <p class="sub">开源、非官方的 macOS 兼容层：用 mcpelauncher 的 linker 与 libc-shim 加载 Android ARM64 的 libminecraftpe.so，配合自研的 Cocoa 窗口后端和 ANGLE（OpenGL ES → Metal）。支持 1.19.70 – 1.26.x。</p>
+
+  <div class="cards">
+    <a class="card" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS#readme" target="_blank" rel="noopener"><b>README</b><span>项目介绍与构建说明</span></a>
+    <a class="card" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener"><b>架构</b><span>ARCHITECTURE.md</span></a>
+    <a class="card" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/docs/BUILD.md" target="_blank" rel="noopener"><b>构建</b><span>BUILD.md</span></a>
+    <a class="card" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener"><b>隐私政策</b><span>中文 / English</span></a>
+    <a class="card" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/docs/DISTRIBUTION.md" target="_blank" rel="noopener"><b>分发与版本</b><span>index / versions.yaml</span></a>
+    <a class="card" href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/LICENSE-NOTES.md" target="_blank" rel="noopener"><b>开源许可</b><span>LICENSE-NOTES.md</span></a>
+  </div>
+
+  <div class="banner">
+    <div>
+      <h2 style="font-size:30px">遇到问题？</h2>
+      <p>选几个下拉菜单，自动生成一份排版整齐的 GitHub Issue。</p>
+    </div>
+    <a class="btn primary" href="report.html">报告问题 →</a>
+  </div>
+</main>
+
+<footer>© SilentStudio · SilentCodeTeams · 本产品与 Mojang Synergies AB 及 Microsoft 无关。Minecraft 是 Mojang Synergies AB 的商标。</footer>
+</body>
+</html>

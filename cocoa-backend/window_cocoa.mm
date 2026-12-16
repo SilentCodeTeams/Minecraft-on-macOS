@@ -1737,7 +1737,11 @@ static id g_mceSettingsSidebarDS = nil;
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases"]];
 }
 - (void)openIssuesPage:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://silentcodeteams.github.io/Minecraft-on-macOS/report.html"]];
+    NSString* ver = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (!ver) ver = @"";
+    NSOperatingSystemVersion ov = [[NSProcessInfo processInfo] operatingSystemVersion];
+    NSString* u = [NSString stringWithFormat:@"https://silentcodeteams.github.io/Minecraft-on-macOS/report.html#bug-%@-mac%ld.%ld", ver, (long)ov.majorVersion, (long)ov.minorVersion];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:u]];
 }
 - (void)showSettings:(id)sender {
     @try { [self showSettingsImpl:sender]; }

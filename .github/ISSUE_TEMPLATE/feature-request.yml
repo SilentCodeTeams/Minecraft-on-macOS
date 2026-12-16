@@ -1,0 +1,44 @@
+name: "✨ 功能建议"
+description: 想要的新功能
+title: "[Feature] "
+labels: []
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Minecraft 版本
+      placeholder: "1.26.66"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本
+      placeholder: "27.3"
+  - type: dropdown
+    id: chip
+    attributes:
+      label: 芯片
+      options: [Apple M4, Apple M3, Apple M2, Apple M1, 其他]
+  - type: dropdown
+    id: backend
+    attributes:
+      label: 渲染后端
+      options: [Metal, OpenGL (ANGLE), 不确定]
+  - type: dropdown
+    id: freq
+    attributes:
+      label: 复现频率
+      options: [每次都会, 有时会, 只遇到过一次, 不适用]
+  - type: textarea
+    id: what
+    attributes:
+      label: 想要的功能
+      placeholder: 描述一下你想要的功能…
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 为什么需要
+      placeholder: 这个功能解决了什么问题？

@@ -1,0 +1,43 @@
+name: "🌐 翻译问题"
+description: 界面语言不对
+title: "[Translation] "
+labels: []
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Minecraft 版本
+      placeholder: "1.26.66"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本
+      placeholder: "27.3"
+  - type: dropdown
+    id: chip
+    attributes:
+      label: 芯片
+      options: [Apple M4, Apple M3, Apple M2, Apple M1, 其他]
+  - type: dropdown
+    id: backend
+    attributes:
+      label: 渲染后端
+      options: [Metal, OpenGL (ANGLE), 不确定]
+  - type: dropdown
+    id: freq
+    attributes:
+      label: 复现频率
+      options: [每次都会, 有时会, 只遇到过一次, 不适用]
+  - type: input
+    id: lang
+    attributes:
+      label: 语言
+      placeholder: "简体中文 / English / 日本語 …"
+  - type: textarea
+    id: what
+    attributes:
+      label: 哪里翻译不对 / 应该怎么翻
+    validations:
+      required: true

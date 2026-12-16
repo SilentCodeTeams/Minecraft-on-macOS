@@ -1,0 +1,11 @@
+name: "💬 其他"
+description: 其他反馈
+title: ""
+labels: []
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 内容
+    validations:
+      required: true

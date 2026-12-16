@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "📝 反馈向导（推荐）"
+    url: https://silentcodeteams.github.io/Minecraft-on-macOS/report.html
+    about: 在网页里选好下拉菜单，自动生成预填的 Issue

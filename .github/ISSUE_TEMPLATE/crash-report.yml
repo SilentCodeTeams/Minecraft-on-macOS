@@ -1,0 +1,47 @@
+name: "💥 崩溃"
+description: 闪退、黑屏、卡死
+title: "[Crash] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: "感谢反馈！请填写崩溃时的信息；日志可以直接贴进正文框。"
+  - type: input
+    id: version
+    attributes:
+      label: Minecraft 版本
+      placeholder: "1.26.66"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本
+      placeholder: "27.3"
+  - type: dropdown
+    id: chip
+    attributes:
+      label: 芯片
+      options: [Apple M4, Apple M3, Apple M2, Apple M1, 其他]
+  - type: dropdown
+    id: backend
+    attributes:
+      label: 渲染后端
+      options: [Metal, OpenGL (ANGLE), 不确定]
+  - type: dropdown
+    id: freq
+    attributes:
+      label: 复现频率
+      options: [每次都会, 有时会, 只遇到过一次, 不适用]
+  - type: textarea
+    id: what
+    attributes:
+      label: 崩溃现象
+      placeholder: 发生了什么、屏幕上显示什么…
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / 崩溃日志
+      placeholder: "1.\n2.\n\n日志："

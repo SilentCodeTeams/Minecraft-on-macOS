@@ -1,0 +1,47 @@
+name: "🐞 Bug 报告"
+description: 功能不对、行为异常
+title: "[Bug] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: "感谢反馈！下面是独立的字段；截图可以直接拖进正文框，GitHub 会自动上传。"
+  - type: input
+    id: version
+    attributes:
+      label: Minecraft 版本
+      placeholder: "1.26.66"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 版本
+      placeholder: "27.3"
+  - type: dropdown
+    id: chip
+    attributes:
+      label: 芯片
+      options: [Apple M4, Apple M3, Apple M2, Apple M1, 其他]
+  - type: dropdown
+    id: backend
+    attributes:
+      label: 渲染后端
+      options: [Metal, OpenGL (ANGLE), 不确定]
+  - type: dropdown
+    id: freq
+    attributes:
+      label: 复现频率
+      options: [每次都会, 有时会, 只遇到过一次, 不适用]
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      placeholder: 描述一下你遇到的情况…
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: "1.\n2.\n3."
