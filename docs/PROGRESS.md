@@ -217,3 +217,13 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - 社交面板显示: UneasyShoe18675(你) 在生存模式下游玩, 好友 assistant2016 离线
 - atlas: 地形 atlas 整张, 约 1024 drawable px, 左下角
 - 下一步: 对比进世界后 GL 调用/UI 层; 或者做 UI 二分
+
+
+## Round14: atlas 追踪继续
+
+- 加了 skip 试验（/tmp/mc_skip_tex + SKIPDBG 日志）: updSkipTex 能读到文件（skip tex changed 日志），但没出现 "skipped draw"
+  → 设的候选（9、117 等）在设置后没有再被画过（可能只画一次）
+- GTDBG 组合（本轮）: glyph 1036, prog116 6 张 1024 贴图 117/166/313/301/309/308, 1133, 1210 3456x1920, 44 1442x966
+- 试过 17 个 skip 候选都不影响 atlas（那轮还没 SKIPDBG 日志）
+- 尝试从设置→视频找「隐藏 HUD」: 滚侧栏成功看到「视频」, 点它又跳回暂停菜单（导航玄学）
+- Minecraft Wiki《世界加载屏幕》没写 Bedrock 进度条阶段; 从日志看 1/3 阶段在读 structure nbt (世界生成)
