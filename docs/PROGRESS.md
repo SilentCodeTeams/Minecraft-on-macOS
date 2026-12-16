@@ -171,3 +171,18 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - **左下角整张 item/UI atlas** 仍在（in-game HUD，native Ore UI）; 尺寸随窗口大小/全屏变化（窗口小→atlas 更大；全屏→回左下角等比）；不在 hbui JS 里
 - 性能: 加载期间 CPU 582~670%, RSS ~1.7GB, 重进世界花了 ~1min+
 - 需要留意：我们大量调试打印/探针 (fbo-content-probe 每60帧 glReadPixels, THPC 每2s) 也费时
+
+
+## Round10: 游戏内 Microsoft 登录（mcpelauncher-webview）
+
+- 现状: build XAL_WEBVIEW_USE_QT=ON → XalWebViewQt::show 找 PATH 里 mcpelauncher-webview → 找不到 → "mcpelauncher-webview not found"
+- 写了 macOS 原生版: tools/mcpelauncher-webview.m (WKWebView 窗口)
+  - usage: mcpelauncher-webview <starturl> <endurlprefix>
+  - 导航到 endurlprefix 开头的 URL → print(stdout) → exit 0
+  - 关闭窗口 → exit 3
+  - 编译: xcrun clang -fobjc-arc -framework Cocoa -framework WebKit -O2 -o App/Contents/MacOS/mcpelauncher-webview
+  - 启动脚本加: export PATH="$SELF/Contents/MacOS:$PATH" (findInPath 走 PATH)
+- 实测: 点登录 → helper 被 fork: URL = sisu.xboxlive.com/.../splash.html?msa=https://login.live.com/oauth20_authorize.srf...
+  endurlprefix = ms-xal-0000000048183522://auth
+  → WKWebView 窗口标题「Minecraft — Microsoft 登录」显示 Minecraft logo + 请登录你的帐户 + 登录按钮 ✓
+- 下一步: 用户用真实 MS 账号完成登录 → 回调 URL → 游戏登录正版
