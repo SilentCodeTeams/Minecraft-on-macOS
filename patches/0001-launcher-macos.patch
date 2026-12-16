@@ -19,6 +19,12 @@ diff --git a/eglut b/eglut
 @@ -1 +1 @@
 -Subproject commit c786200d744d02156ce02f70384784c942bc68bc
 +Subproject commit c786200d744d02156ce02f70384784c942bc68bc-dirty
+diff --git a/libjnivm b/libjnivm
+--- a/libjnivm
++++ b/libjnivm
+@@ -1 +1 @@
+-Subproject commit f24b98c198fcc5c59a68d1efadd3f5791eb01c2e
++Subproject commit f24b98c198fcc5c59a68d1efadd3f5791eb01c2e-dirty
 diff --git a/mcpelauncher-client b/mcpelauncher-client
 --- a/mcpelauncher-client
 +++ b/mcpelauncher-client

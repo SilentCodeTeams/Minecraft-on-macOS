@@ -331,6 +331,127 @@ int modsFromFlags(NSEventModifierFlags flags) {
 - (instancetype)initWithOwner:(CocoaGameWindow*)o;
 @end
 
+
+// ---- 自定义 About 窗口 + 菜单处理 ----
+@interface MCEAppMenuHandler : NSObject
+- (void)showAbout:(id)sender;
+- (void)openGitHub:(id)sender;
+@end
+
+@implementation MCEAppMenuHandler
+- (void)showAbout:(id)sender {
+    NSBundle* b = [NSBundle mainBundle];
+    NSString* name = [b objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+    if (!name) name = @"Minecraft Bedrock";
+    NSString* ver = [b objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (!ver) ver = @"";
+
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 460, 330)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                backing:NSBackingStoreBuffered
+                                                  defer:NO];
+    [w setTitle:[NSString stringWithFormat:@"关于 %@", name]];
+    [w setReleasedWhenClosed:NO];
+    [w center];
+
+    NSView* cv = [w contentView];
+    NSStackView* st = [[NSStackView alloc] initWithFrame:NSMakeRect(20, 20, 420, 290)];
+    [st setOrientation:NSUserInterfaceLayoutOrientationVertical];
+    [st setAlignment:NSLayoutAttributeCenterX];
+    [st setSpacing:6];
+
+    NSImageView* iv = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 128, 128)];
+    [iv setImage:[NSApp applicationIconImage]];
+    [iv setImageScaling:NSImageScaleProportionallyUpOrDown];
+    [iv.widthAnchor constraintEqualToConstant:128].active = YES;
+    [iv.heightAnchor constraintEqualToConstant:128].active = YES;
+    [st addArrangedSubview:iv];
+
+    NSTextField* title = [NSTextField labelWithString:name];
+    [title setFont:[NSFont systemFontOfSize:22 weight:NSFontWeightSemibold]];
+    [st addArrangedSubview:title];
+
+    NSTextField* by = [NSTextField labelWithString:@"SilentStudio · SilentGameDev"];
+    [by setFont:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium]];
+    [st addArrangedSubview:by];
+
+    NSTextField* vline = [NSTextField labelWithString:[NSString stringWithFormat:@"版本 %@ · macOS · Apple Silicon", ver]];
+    [vline setFont:[NSFont systemFontOfSize:12]];
+    [vline setTextColor:[NSColor secondaryLabelColor]];
+    [st addArrangedSubview:vline];
+
+    NSTextField* copy = [NSTextField labelWithString:@"(C) SilnetStudio / SilentGameDev."];
+    [copy setFont:[NSFont systemFontOfSize:12]];
+    [copy setTextColor:[NSColor secondaryLabelColor]];
+    [st addArrangedSubview:copy];
+
+    NSButton* link = [NSButton buttonWithTitle:@"github.com/SilentCodeTeams/Minecraft-on-macOS"
+                                        target:self
+                                        action:@selector(openGitHub:)];
+    [link setBordered:NO];
+    [st addArrangedSubview:link];
+
+    [cv addSubview:st];
+    [w makeKeyAndOrderFront:nil];
+}
+- (void)openGitHub:(id)sender {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS"]];
+}
+@end
+
+static MCEAppMenuHandler* g_mceMenuHandler = nil;
+
+static void mceInstallMainMenu(void) {
+    NSMenu* menubar = [[NSMenu alloc] init];
+    NSBundle* b = [NSBundle mainBundle];
+    NSString* appName = [b objectForInfoDictionaryKey:@"CFBundleDisplayName"];
+    if (!appName) appName = @"Minecraft Bedrock";
+
+    g_mceMenuHandler = [[MCEAppMenuHandler alloc] init];
+
+    NSMenuItem* appItem = [[NSMenuItem alloc] init];
+    [menubar addItem:appItem];
+    NSMenu* appMenu = [[NSMenu alloc] initWithTitle:appName];
+    [appMenu addItemWithTitle:[@"关于 " stringByAppendingString:appName]
+                       action:@selector(showAbout:)
+                keyEquivalent:@""].target = g_mceMenuHandler;
+    [appMenu addItem:[NSMenuItem separatorItem]];
+    [appMenu addItemWithTitle:@"隐藏 Minecraft" action:@selector(hide:) keyEquivalent:@"h"];
+    NSMenuItem* hideOthers = [appMenu addItemWithTitle:@"隐藏其他" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
+    hideOthers.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagOption;
+    [appMenu addItemWithTitle:@"全部显示" action:@selector(unhideAllApplications:) keyEquivalent:@""];
+    [appMenu addItem:[NSMenuItem separatorItem]];
+    [appMenu addItemWithTitle:[@"退出 " stringByAppendingString:appName] action:@selector(terminate:) keyEquivalent:@"q"];
+    [appItem setSubmenu:appMenu];
+
+    // Edit 菜单（文本输入用：复制粘贴、全选）
+    NSMenuItem* editItem = [[NSMenuItem alloc] init];
+    [menubar addItem:editItem];
+    NSMenu* editMenu = [[NSMenu alloc] initWithTitle:@"编辑"];
+    [editMenu addItemWithTitle:@"撤销" action:@selector(undo:) keyEquivalent:@"z"];
+    NSMenuItem* redo = [editMenu addItemWithTitle:@"重做" action:@selector(redo:) keyEquivalent:@"z"];
+    redo.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+    [editMenu addItem:[NSMenuItem separatorItem]];
+    [editMenu addItemWithTitle:@"剪切" action:@selector(cut:) keyEquivalent:@"x"];
+    [editMenu addItemWithTitle:@"拷贝" action:@selector(copy:) keyEquivalent:@"c"];
+    [editMenu addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
+    [editMenu addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
+    [editItem setSubmenu:editMenu];
+
+    // Window 菜单
+    NSMenuItem* winItem = [[NSMenuItem alloc] init];
+    [menubar addItem:winItem];
+    NSMenu* winMenu = [[NSMenu alloc] initWithTitle:@"窗口"];
+    [winMenu addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [winMenu addItemWithTitle:@"缩放" action:@selector(performZoom:) keyEquivalent:@""];
+    [winMenu addItem:[NSMenuItem separatorItem]];
+    [winMenu addItemWithTitle:@"关闭窗口" action:@selector(performClose:) keyEquivalent:@"w"];
+    [winItem setSubmenu:winMenu];
+    [NSApp setWindowsMenu:winMenu];
+
+    [NSApp setMainMenu:menubar];
+}
+
 @implementation MCPEWindowDelegate
 - (instancetype)initWithOwner:(CocoaGameWindow*)o {
     self = [super init];
@@ -394,24 +515,8 @@ CocoaGameWindow::CocoaGameWindow(std::string const& title, int width, int height
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
         [NSApp finishLaunching];
 
-        // 菜单栏（让 About 面板可显示版权信息）
-        if ([NSApp mainMenu] == nil) {
-            NSMenu* menubar = [[NSMenu alloc] init];
-            NSMenuItem* appItem = [[NSMenuItem alloc] init];
-            [menubar addItem:appItem];
-            [NSApp setMainMenu:menubar];
-            NSMenu* appMenu = [[NSMenu alloc] init];
-            NSString* appName = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"];
-            if (!appName) appName = @"Minecraft Bedrock";
-            [appMenu addItemWithTitle:[@"关于 " stringByAppendingString:appName]
-                               action:@selector(orderFrontStandardAboutPanel:)
-                        keyEquivalent:@""];
-            [appMenu addItem:[NSMenuItem separatorItem]];
-            [appMenu addItemWithTitle:[@"退出 " stringByAppendingString:appName]
-                               action:@selector(terminate:)
-                        keyEquivalent:@"q"];
-            [appItem setSubmenu:appMenu];
-        }
+        // 自定义 mainMenu（About / Edit / Window）
+        mceInstallMainMenu();   // 无条件覆盖 AppKit 的默认空菜单
 
         NSRect rect = NSMakeRect(0, 0, width, height);
         NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
