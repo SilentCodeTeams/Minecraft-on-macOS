@@ -3,7 +3,7 @@ const MAP = {"zh-Hant":{"反馈与支持":"回饋與支援","告诉我们哪里�
 function norm(s){return (s||'').replace(/\s+/g,' ').trim();}
 const keyByNorm = {}; Object.keys(MAP['en']).forEach(k=>keyByNorm[norm(k)]=k);
 window.siteLang = (new URLSearchParams(location.search)).get('lang') || localStorage.getItem('siteLang') || (navigator.language.startsWith('zh') ? (navigator.language.includes('Hant')||navigator.language.includes('TW')||navigator.language.includes('HK') ? 'zh-Hant':'zh-Hans') : 'en');
-if(!MAP[window.siteLang]) window.siteLang='en';
+if(window.siteLang!=='zh-Hans' && !MAP[window.siteLang]) window.siteLang='en';
 function tr(s){ if(window.siteLang==='zh-Hans') return s; const k=keyByNorm[norm(s)]; return ((MAP[window.siteLang] && MAP[window.siteLang][k]) || MAP.en[k] || s); }
 window.siteTR = tr;
 window.applySiteLang = function(){
