@@ -186,3 +186,14 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
   endurlprefix = ms-xal-0000000048183522://auth
   → WKWebView 窗口标题「Minecraft — Microsoft 登录」显示 Minecraft logo + 请登录你的帐户 + 登录按钮 ✓
 - 下一步: 用户用真实 MS 账号完成登录 → 回调 URL → 游戏登录正版
+
+
+## Round11: 游戏内 Microsoft 登录成功 ✓
+
+- helper 加导航日志 /tmp/mc_webview.log + 前缀匹配改大小写不敏感
+- 登录流程日志: splash → login.live.com/oauth20_authorize.srf → account.live.com/App/Confirm → ... → 
+  **nav: ms-xal-0000000048183522://auth/?code=...** → delegate 捕获 → stdout → exit 0
+- 接着游戏会起新的 webview (index.html) 做 XBL token 交换 → 成功
+- 主菜单显示玩家代号 UneasyShoe13675（之前是「努尔」）; 成就/头像/在线 presence 接口 200
+- 用户确认是自己的账号，正常
+- 需要 npm: 登录后 settings 都还在（语言中文）

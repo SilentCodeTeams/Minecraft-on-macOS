@@ -9,11 +9,17 @@
 @property (copy) NSString *endPrefix;
 @end
 
+static void wvlog(NSString *msg) {
+    FILE *f = fopen("/tmp/mc_webview.log", "a");
+    if (f) { fprintf(f, "%s\n", msg.UTF8String ?: ""); fclose(f); }
+}
+
 @implementation MCEWebViewDelegate
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)navigationAction decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
     NSURL *url = navigationAction.request.URL;
     NSString *s = url.absoluteString ?: @"";
-    if (self.endPrefix.length > 0 && [s hasPrefix:self.endPrefix]) {
+    wvlog([NSString stringWithFormat:@"nav: %@", s]);
+    if (self.endPrefix.length > 0 && [s.lowercaseString hasPrefix:self.endPrefix.lowercaseString]) {
         fprintf(stdout, "%s\n", s.UTF8String);
         fflush(stdout);
         decisionHandler(WKNavigationActionPolicyCancel);
@@ -26,6 +32,15 @@
         [webView loadRequest:navigationAction.request];
     }
     return nil;
+}
+- (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
+    wvlog([NSString stringWithFormat:@"didFinish: %@", webView.URL.absoluteString ?: @""]);
+}
+- (void)webView:(WKWebView *)webView didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    wvlog([NSString stringWithFormat:@"didFail: %@ %@", error.localizedDescription ?: @"", webView.URL.absoluteString ?: @""]);
+}
+- (void)webView:(WKWebView *)webView didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    wvlog([NSString stringWithFormat:@"didFailProvisional: %@ %@", error.localizedDescription ?: @"", error.userInfo[NSURLErrorFailingURLStringErrorKey] ?: @""]);
 }
 @end
 
@@ -43,6 +58,7 @@ int main(int argc, const char * argv[]) {
         }
         NSString *start = [NSString stringWithUTF8String:argv[1]];
         NSString *endPrefix = [NSString stringWithUTF8String:argv[2]];
+        wvlog([NSString stringWithFormat:@"start: %@ endPrefix: %@", start, endPrefix]);
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
 
