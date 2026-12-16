@@ -363,7 +363,7 @@ SilentStudio（下称“我们”）是“Minecraft on macOS”（下称“本�
 
 （一）本地游戏数据（不离开您的设备）
 为运行游戏，本应用会在您的设备本地保存游戏设置、存档和日志，路径为：
-~/Library/Application Support/mcpelauncher/
+~/Library/Application Support/MinecraftonmacOS/
 这些数据仅保存在您的设备上，我们无法访问、读取或上传。
 
 （二）使用统计数据（去标识化信息，需您主动开启）
@@ -395,7 +395,7 @@ SilentStudio（下称“我们”）是“Minecraft on macOS”（下称“本�
 依据 PIPL，您对个人信息享有查阅、复制、更正、补充、删除、撤回同意以及要求解释说明等权利。具体行使方式如下：
 1. 开启与关闭使用统计：您可以在应用设置中随时开启或关闭“使用统计”。关闭后，我们将立即停止后续收集，应用端同时停止心跳并删除或停用本地安装标识符。
 2. 撤回同意：关闭使用统计即视为撤回同意。对于关闭前已收集的安装标识符及关联使用记录，您可通过本政策第九部分的联系方式要求删除。
-3. 删除本地数据：您可以直接删除 ~/Library/Application Support/mcpelauncher/ 路径下的文件，以清除本地设置、存档和日志。
+3. 删除本地数据：您可以直接删除 ~/Library/Application Support/MinecraftonmacOS/ 路径下的文件，以清除本地设置、存档和日志。
 4. 服务器端数据的查阅、更正、删除：您可通过第九部分的非公开联系方式提出请求。我们将在收到请求后 15 个工作日内完成核验并处理，不收取费用。核验时我们不会要求您提供超出必要范围的身份信息。
 5. 解释说明：如您对本政策或我们的处理规则有疑问，可通过第九部分联系方式要求我们作出解释说明。
 
@@ -445,7 +445,7 @@ This policy applies to the macOS version of the App for users outside mainland C
 The App itself does not collect, store, or upload personal information.
 1. The App can be used for single-player games without creating an account.
 2. The App includes no advertising, analytics, or crash-reporting SDKs and does not access your device identifiers, location, contacts, camera, or microphone.
-3. To run the game, the App stores settings, saves, and logs locally in ~/Library/Application Support/mcpelauncher/. These files stay on your device.
+3. To run the game, the App stores settings, saves, and logs locally in ~/Library/Application Support/MinecraftonmacOS/. These files stay on your device.
 
 3. Usage statistics
 To measure usage of the project, the App sends the following non-identifying data to our server while you use it: a randomly generated anonymous installation ID (not linked to your Microsoft account), online presence, cumulative usage time, and the App version.
@@ -458,7 +458,7 @@ You may sign in with a Microsoft account to use Xbox Live, the Marketplace, or m
 We do not provide personal information to third parties except through the Microsoft / Mojang services you use. Aggregate usage figures (e.g. total users, players online) may be published.
 
 6. Your rights
-You may request access to, correction of, or deletion of your personal information. Because we do not collect personal information, you can exercise deletion by removing local data (~/Library/Application Support/mcpelauncher/). You may also contact us to stop or delete the anonymous identifier and related usage data.
+You may request access to, correction of, or deletion of your personal information. Because we do not collect personal information, you can exercise deletion by removing local data (~/Library/Application Support/MinecraftonmacOS/). You may also contact us to stop or delete the anonymous identifier and related usage data.
 
 7. Minors
 If you are a minor, please read this policy with your guardian.
@@ -629,7 +629,7 @@ static NSString* const kMCEStatConsentKey = @"MCEUsageStatsConsentTime";
 static NSString* const kMCEStatInstallIDKey = @"MCEUsageStatsInstallID";
 
 static NSString* mceUsageStatsPath(void) {
-    NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/mcpelauncher"];
+    NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/MinecraftonmacOS"];
     return [dir stringByAppendingPathComponent:@"usage-stats.json"];
 }
 
@@ -809,7 +809,7 @@ static void mceInstallMainMenu(void) {
 // 记录“上次真正渲染成功”的后端，下次启动优先使用；可用环境变量覆盖。
 static std::string renderBackendConfigPath() {
     const char* home = getenv("HOME");
-    std::string dir = std::string(home ? home : ".") + "/Library/Application Support/mcpelauncher";
+    std::string dir = std::string(home ? home : ".") + "/Library/Application Support/MinecraftonmacOS";
     return dir + "/render-backend.txt";
 }
 

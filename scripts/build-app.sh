@@ -40,7 +40,7 @@ SELF="$(cd "$(dirname "$0")/../.." && pwd)"
 export DYLD_LIBRARY_PATH="$SELF/Contents/Frameworks:/opt/homebrew/lib"
 GAME="$SELF/Contents/Resources/game"
 BIN="$SELF/Contents/MacOS/mcpelauncher-client"
-CFG="$HOME/Library/Application Support/mcpelauncher/render-backend.txt"
+CFG="$HOME/Library/Application Support/MinecraftonmacOS/render-backend.txt"
 
 # 上次渲染成功的后端优先；若启动即失败，自动换另一个后端重试
 PREF=""
