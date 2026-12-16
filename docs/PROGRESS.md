@@ -227,3 +227,12 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - 试过 17 个 skip 候选都不影响 atlas（那轮还没 SKIPDBG 日志）
 - 尝试从设置→视频找「隐藏 HUD」: 滚侧栏成功看到「视频」, 点它又跳回暂停菜单（导航玄学）
 - Minecraft Wiki《世界加载屏幕》没写 Bedrock 进度条阶段; 从日志看 1/3 阶段在读 structure nbt (世界生成)
+
+
+## Round15: 纹理数组排除 + 皮肤文件选择器正常
+
+- 加了 glTexImage3D / glTexStorage2D/3D 的 trace 钩子 + 任意 texture target 的 bind 跟踪
+  → texImage3D/texStorage3D 计数 = 0 → Bedrock 不用 GL 纹理数组 → 排除
+- 更衣室→选择新皮肤：按钮一开始灰色（数据加载中），加载完变绿
+  → 点了弹出 macOS 系统 NSOpenPanel 窗口「Select image」(904x448)，能看到 Desktop 的 png 文件
+  → 文件选择器（FILEPICKER_USE_COCOA）正常 → 「选择皮肤灰」只是加载中的临时态，不是磁盘权限问题
