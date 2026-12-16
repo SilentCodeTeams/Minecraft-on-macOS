@@ -1102,7 +1102,7 @@ static id g_mceSettingsSidebarDS = nil;
     ds.onSelect = ^(NSInteger row) { [self selectSettingsPageByIndex:row]; };
     g_mceSettingsSidebarDS = ds;
 
-    NSTableView* tv = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 178, 366)];
+    NSTableView* tv = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 178, 384)];
     NSTableColumn* tc = [[NSTableColumn alloc] initWithIdentifier:@"main"];
     [tc setResizingMask:NSTableColumnAutoresizingMask];
     [tc setWidth:170];
@@ -1117,7 +1117,7 @@ static id g_mceSettingsSidebarDS = nil;
     [tv setDelegate:ds];
     [tv setFocusRingType:NSFocusRingTypeNone];
 
-    NSScrollView* sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 178, 366)];
+    NSScrollView* sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 178, 384)];
     [sv setDrawsBackground:NO];
     [sv setBorderType:NSNoBorder];
     [sv setHasVerticalScroller:NO];
@@ -1136,18 +1136,18 @@ static id g_mceSettingsSidebarDS = nil;
     NSView* pGeneral = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
     NSTextField* gtitle = [NSTextField labelWithString:mceL("tab_general")];
     [gtitle setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
-    [gtitle setFrame:NSMakeRect(24, 408, 300, 32)];
+    [gtitle setFrame:NSMakeRect(24, 414, 300, 32)];
     [pGeneral addSubview:gtitle];
 
-    NSBox* cardA = [[NSBox alloc] initWithFrame:NSMakeRect(24, 342, 450, 52)];
+    NSBox* cardA = [[NSBox alloc] initWithFrame:NSMakeRect(24, 346, 450, 54)];
     [cardA setBoxType:NSBoxCustom]; [cardA setBorderType:NSNoBorder]; [cardA setCornerRadius:10];
     [cardA setFillColor:[NSColor controlBackgroundColor]]; [cardA setTitlePosition:NSNoTitle];
     [pGeneral addSubview:cardA];
     NSTextField* langLbl = [NSTextField labelWithString:mceL("language")];
     [langLbl setFont:[NSFont systemFontOfSize:13]];
-    [langLbl setFrame:NSMakeRect(14, 15, 100, 22)];
+    [langLbl setFrame:NSMakeRect(14, 16, 100, 22)];
     [cardA addSubview:langLbl];
-    NSPopUpButton* langPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(320, 10, 116, 30) pullsDown:NO];
+    NSPopUpButton* langPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(320, 11, 116, 30) pullsDown:NO];
     NSArray* langCodes = @[@"zh-Hans", @"zh-Hant", @"en", @"ja", @"fr", @"de", @"ru", @"es", @"it"];
     [langPop addItemsWithTitles:@[@"简体中文", @"繁體中文", @"English", @"日本語", @"Français", @"Deutsch", @"Русский", @"Español", @"Italiano"]];
     NSUInteger curIdx = [langCodes indexOfObject:[NSString stringWithUTF8String:mceLangCode()]];
@@ -1155,7 +1155,7 @@ static id g_mceSettingsSidebarDS = nil;
     [langPop setTarget:self]; [langPop setAction:@selector(changeLanguage:)];
     [cardA addSubview:langPop];
 
-    NSBox* cardB = [[NSBox alloc] initWithFrame:NSMakeRect(24, 210, 450, 120)];
+    NSBox* cardB = [[NSBox alloc] initWithFrame:NSMakeRect(24, 214, 450, 120)];
     [cardB setBoxType:NSBoxCustom]; [cardB setBorderType:NSNoBorder]; [cardB setCornerRadius:10];
     [cardB setFillColor:[NSColor controlBackgroundColor]]; [cardB setTitlePosition:NSNoTitle];
     [pGeneral addSubview:cardB];
@@ -1173,65 +1173,74 @@ static id g_mceSettingsSidebarDS = nil;
     [expl setFrame:NSMakeRect(14, 12, 422, 64)];
     [cardB addSubview:expl];
 
+    NSBox* cardC = [[NSBox alloc] initWithFrame:NSMakeRect(24, 52, 450, 150)];
+    [cardC setBoxType:NSBoxCustom]; [cardC setBorderType:NSNoBorder]; [cardC setCornerRadius:10];
+    [cardC setFillColor:[NSColor controlBackgroundColor]]; [cardC setTitlePosition:NSNoTitle];
+    [pGeneral addSubview:cardC];
+
     NSButton* pv = [NSButton buttonWithTitle:mceL("privacy") target:self action:@selector(showPrivacy:)];
     [pv setBordered:NO];
     [pv setAttributedTitle:mceLinkTitle(mceL("privacy"))];
     [pv setAlignment:NSTextAlignmentLeft];
-    [pv setFrame:NSMakeRect(24, 176, 200, 24)];
-    [pGeneral addSubview:pv];
+    [pv setFrame:NSMakeRect(14, 118, 200, 24)];
+    [cardC addSubview:pv];
+    NSImageView* pchev = [[NSImageView alloc] initWithFrame:NSMakeRect(416, 122, 16, 16)];
+    [pchev setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
+    [pchev setContentTintColor:[NSColor tertiaryLabelColor]];
+    [cardC addSubview:pchev];
 
     NSTextField* mail = [NSTextField labelWithString:mceL("email_line")];
     [mail setFont:[NSFont systemFontOfSize:12]];
     [mail setTextColor:[NSColor secondaryLabelColor]];
-    [mail setFrame:NSMakeRect(24, 148, 420, 20)];
-    [pGeneral addSubview:mail];
+    [mail setFrame:NSMakeRect(14, 82, 420, 20)];
+    [cardC addSubview:mail];
 
     NSTextField* ghNote = [NSTextField wrappingLabelWithString:mceL("issues_note")];
     [ghNote setFont:[NSFont systemFontOfSize:11]];
     [ghNote setTextColor:[NSColor secondaryLabelColor]];
-    [ghNote setFrame:NSMakeRect(24, 98, 430, 42)];
-    [pGeneral addSubview:ghNote];
+    [ghNote setFrame:NSMakeRect(14, 16, 422, 50)];
+    [cardC addSubview:ghNote];
 
     // ---------- 数据 ----------
     NSView* pData = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
     NSTextField* dtitle = [NSTextField labelWithString:mceL("tab_data")];
     [dtitle setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
-    [dtitle setFrame:NSMakeRect(24, 408, 300, 32)];
+    [dtitle setFrame:NSMakeRect(24, 414, 300, 32)];
     [pData addSubview:dtitle];
 
-    NSBox* cardD = [[NSBox alloc] initWithFrame:NSMakeRect(24, 342, 450, 52)];
+    NSBox* cardD = [[NSBox alloc] initWithFrame:NSMakeRect(24, 346, 450, 54)];
     [cardD setBoxType:NSBoxCustom]; [cardD setBorderType:NSNoBorder]; [cardD setCornerRadius:10];
     [cardD setFillColor:[NSColor controlBackgroundColor]]; [cardD setTitlePosition:NSNoTitle];
     [pData addSubview:cardD];
     NSButton* odf = [NSButton buttonWithTitle:mceL("open_data_folder") target:self action:@selector(openDataFolder:)];
     [odf setBordered:NO]; [odf setAlignment:NSTextAlignmentLeft];
     [odf setFont:[NSFont systemFontOfSize:13]];
-    [odf setFrame:NSMakeRect(10, 10, 360, 30)];
+    [odf setFrame:NSMakeRect(12, 12, 360, 30)];
     [cardD addSubview:odf];
-    NSImageView* chev = [[NSImageView alloc] initWithFrame:NSMakeRect(416, 18, 16, 16)];
+    NSImageView* chev = [[NSImageView alloc] initWithFrame:NSMakeRect(416, 19, 16, 16)];
     [chev setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
     [chev setContentTintColor:[NSColor tertiaryLabelColor]];
     [cardD addSubview:chev];
 
-    NSTextField* dfd = [NSTextField labelWithString:@"~/Library/Application Support/MinecraftonmacOS/"];
-    [dfd setFont:[NSFont systemFontOfSize:11]];
-    [dfd setTextColor:[NSColor secondaryLabelColor]];
-    [dfd setFrame:NSMakeRect(24, 314, 450, 20)];
-    [pData addSubview:dfd];
     NSTextField* dfdesc = [NSTextField labelWithString:mceL("data_folder_desc")];
     [dfdesc setFont:[NSFont systemFontOfSize:12]];
     [dfdesc setTextColor:[NSColor secondaryLabelColor]];
-    [dfdesc setFrame:NSMakeRect(24, 288, 450, 20)];
+    [dfdesc setFrame:NSMakeRect(24, 314, 450, 20)];
     [pData addSubview:dfdesc];
+    NSTextField* dfd = [NSTextField labelWithString:@"~/Library/Application Support/MinecraftonmacOS/"];
+    [dfd setFont:[NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular]];
+    [dfd setTextColor:[NSColor secondaryLabelColor]];
+    [dfd setFrame:NSMakeRect(24, 292, 450, 20)];
+    [pData addSubview:dfd];
 
     // ---------- 关于 ----------
     NSView* pAbout = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
     NSTextField* atitle = [NSTextField labelWithString:mceL("tab_about")];
     [atitle setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
-    [atitle setFrame:NSMakeRect(24, 408, 300, 32)];
+    [atitle setFrame:NSMakeRect(24, 414, 300, 32)];
     [pAbout addSubview:atitle];
 
-    NSBox* cardV = [[NSBox alloc] initWithFrame:NSMakeRect(24, 342, 450, 52)];
+    NSBox* cardV = [[NSBox alloc] initWithFrame:NSMakeRect(24, 346, 450, 54)];
     [cardV setBoxType:NSBoxCustom]; [cardV setBorderType:NSNoBorder]; [cardV setCornerRadius:10];
     [cardV setFillColor:[NSColor controlBackgroundColor]]; [cardV setTitlePosition:NSNoTitle];
     [pAbout addSubview:cardV];
@@ -1240,10 +1249,10 @@ static id g_mceSettingsSidebarDS = nil;
     if (!ver) ver = @"";
     NSTextField* aver = [NSTextField labelWithString:[NSString stringWithFormat:mceL("version_line"), ver]];
     [aver setFont:[NSFont systemFontOfSize:13]];
-    [aver setFrame:NSMakeRect(14, 15, 420, 22)];
+    [aver setFrame:NSMakeRect(14, 16, 420, 22)];
     [cardV addSubview:aver];
 
-    NSBox* cardR = [[NSBox alloc] initWithFrame:NSMakeRect(24, 156, 450, 170)];
+    NSBox* cardR = [[NSBox alloc] initWithFrame:NSMakeRect(24, 164, 450, 170)];
     [cardR setBoxType:NSBoxCustom]; [cardR setBorderType:NSNoBorder]; [cardR setCornerRadius:10];
     [cardR setFillColor:[NSColor controlBackgroundColor]]; [cardR setTitlePosition:NSNoTitle];
     [pAbout addSubview:cardR];
@@ -1265,6 +1274,12 @@ static id g_mceSettingsSidebarDS = nil;
             [cardR addSubview:sep];
         }
     }
+
+    NSTextField* adisc = [NSTextField wrappingLabelWithString:mceL("disclaimer")];
+    [adisc setFont:[NSFont systemFontOfSize:11]];
+    [adisc setTextColor:[NSColor tertiaryLabelColor]];
+    [adisc setFrame:NSMakeRect(24, 106, 450, 46)];
+    [pAbout addSubview:adisc];
 
     [holder addSubview:pGeneral];
     [holder addSubview:pData];
