@@ -208,3 +208,12 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - 修复: handleKeyboard 里 isDown 时加 三 个 onKeyboardText 调用 (与上游一致)
 - 验证: 「添加新服务器」→ 服务器地址 输入 mc.silentstudio.cn ✓、端口 19132 用退格删空 ✓
 - 同时: 重启后主菜单显示「正在用 Microsoft 账号登录……」→ 登录态持久 (token 缓存)
+
+
+## Round13: atlas 假设测试
+
+- 设「轻触→摇杆可见性」= 始终隐藏 → 进世界 atlas 仍在 → 不是摇杆
+- 尝试 视频设置 → 隐藏 HUD 定位 → 未完成（点错进 社交面板）
+- 社交面板显示: UneasyShoe18675(你) 在生存模式下游玩, 好友 assistant2016 离线
+- atlas: 地形 atlas 整张, 约 1024 drawable px, 左下角
+- 下一步: 对比进世界后 GL 调用/UI 层; 或者做 UI 二分
