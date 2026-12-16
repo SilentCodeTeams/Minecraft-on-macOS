@@ -12,6 +12,16 @@
 | `dist/legacy-dist/` | 早期打包遗留（bin/lib/run.sh） |
 | `docs/` `scripts/` `patches/` `cocoa-backend/` `tools/` | 仓库原有文档/脚本/补丁 |
 
+## 一键构建（mcport）
+
+```bash
+./mcport                       # 自动：检测 → 找 APK → unpack → prepare → build → package → verify
+./mcport --apk apks/minecraft-1.26.66.1.apk
+./mcport --dry-run             # 只打印将要做的事
+./mcport --force               # 忽略已解包/已编译缓存，强制重来
+./mcport --check               # 只做系统/环境检查
+```
+
 ## 常用命令
 
 ```bash

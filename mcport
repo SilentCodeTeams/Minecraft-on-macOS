@@ -4,7 +4,7 @@
 # 无参数: 系统检测 → 环境检查 → 找 APK → 流水线
 set -u
 
-MC_VERSION="0.2.0"
+MC_VERSION="0.3.0"
 PROG=$(basename "$0")
 SELF_PATH="${BASH_SOURCE[0]}"
 while [ -L "$SELF_PATH" ]; do
@@ -40,7 +40,7 @@ ok()   { printf '%s[ok]%s %s\n' "$C_OK" "$C_RST" "$*"; _tee_log "[ok] $*"; }
 warn() { printf '%s[!]%s  %s\n' "$C_WARN" "$C_RST" "$*"; _tee_log "[!] $*"; }
 die()  { printf '%s[x]%s  %s\n' "$C_ERR" "$C_RST" "$*" >&2; _tee_log "[x] $*"; exit 1; }
 
-OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""; OPT_TELEMETRY="ask"
+OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""; OPT_TELEMETRY="ask"; OPT_FORCE=0
 OS=""; UNAME_S=$(uname -s); UNAME_M=$(uname -m)
 TELEMETRY=0
 
@@ -55,6 +55,7 @@ mcport — Minecraft Bedrock APK → macOS APP
   ./mcport --apk <file>     指定 APK（默认扫运行目录和 ./apks/）
   ./mcport --yes            缺少依赖时用系统包管理器直接安装
   ./mcport --dry-run        只打印将要做的事
+  ./mcport --force          忽略已解包/已编译的缓存，强制重来
   ./mcport --jobs N         并行编译数
   ./mcport --lang zh|en     界面语言（默认跟 LANG）
   ./mcport --telemetry yes|no  是否允许上传构建日志（默认会问）
@@ -73,6 +74,7 @@ Usage:
   ./mcport --apk <file>     specify the APK (default: scan cwd and ./apks/)
   ./mcport --yes            auto-install missing deps with the system package manager
   ./mcport --dry-run        print what would be done
+  ./mcport --force          ignore existing unpack/build cache and redo
   ./mcport --jobs N         parallel build jobs
   ./mcport --lang zh|en     UI language (default follows LANG)
   ./mcport --telemetry yes|no  allow build-log upload (asks otherwise)
@@ -92,6 +94,7 @@ parse_args() {
       --check) OPT_CHECK=1 ;;
       --yes|-y) OPT_YES=1 ;;
       --dry-run) OPT_DRYRUN=1 ;;
+      --force) OPT_FORCE=1 ;;
       --apk) shift; [ $# -gt 0 ] || die "--apk needs a path"; OPT_APK=$1 ;;
       --apk=*) OPT_APK=${1#--apk=} ;;
       --jobs) shift; [ $# -gt 0 ] || die "--jobs needs a number"; OPT_JOBS=$1 ;;
@@ -293,6 +296,248 @@ telemetry_ask() {
   say "$(L '你的选择' 'your choice'): $TELEMETRY"
 }
 
+# ---- 流水线 ----
+short_version() { printf '%s' "$1" | awk -F. '{print $1"."$2"."$3}'; }
+
+stage_unpack() {
+  say ""
+  say "== [1/5] $(L '拆 APK（解包游戏资源）' 'Unpack APK (game files)') =="
+  GAME_DIR="$SCRIPT_DIR/versions/$SHORT_VERSION/game"
+  if [ -f "$GAME_DIR/lib/arm64-v8a/libminecraftpe.so" ] && [ "$OPT_FORCE" = 0 ]; then
+    ok "$(L '已解包，跳过（--force 重新解包）' 'already unpacked, skip (use --force to redo)'): $GAME_DIR"
+    return 0
+  fi
+  if [ "$OPT_DRYRUN" = 1 ]; then
+    say "[dry-run] unzip -q $CHOSEN_APK 'assets/*' 'lib/arm64-v8a/*' 'AndroidManifest.xml' -d $GAME_DIR"
+    return 0
+  fi
+  rm -rf "$GAME_DIR"; mkdir -p "$GAME_DIR"
+  unzip -q "$CHOSEN_APK" "assets/*" "lib/arm64-v8a/*" "AndroidManifest.xml" -d "$GAME_DIR" || die "$(L 'unzip 失败' 'unzip failed')"
+  find "$GAME_DIR" -name .DS_Store -delete 2>/dev/null || true
+  [ -f "$GAME_DIR/lib/arm64-v8a/libminecraftpe.so" ] || die "$(L '解包后缺少 lib/arm64-v8a/libminecraftpe.so' 'missing libminecraftpe.so after unpack')"
+  local n; n=$(find "$GAME_DIR" -type f | wc -l | tr -d ' ')
+  ok "$(L '解包完成' 'unpacked'): $GAME_DIR ($n files, $(du -sh "$GAME_DIR" | cut -f1))"
+}
+
+stage_prepare() {
+  say ""
+  say "== [2/5] $(L '准备源码与依赖' 'Prepare sources and deps') =="
+  SRC_DIR="$SCRIPT_DIR/src/mcpelauncher-manifest"
+  if [ -d "$SRC_DIR/.git" ]; then
+    ok "$(L '源码树已就位' 'source tree present'): $SRC_DIR"
+  elif [ "$OPT_DRYRUN" = 1 ]; then
+    say "[dry-run] git clone mcpelauncher-manifest + git apply patches + cp cocoa-backend"
+  else
+    say "→ git clone mcpelauncher-manifest"
+    mkdir -p "$SCRIPT_DIR/src"
+    git clone --depth 1 -b ng --recurse-submodules --shallow-submodules https://github.com/minecraft-linux/mcpelauncher-manifest.git "$SRC_DIR" || die "$(L 'git clone 失败' 'git clone failed')"
+    git -C "$SRC_DIR" submodule update --init --force || die "submodule update failed"
+    git -C "$SRC_DIR" apply "$SCRIPT_DIR/patches/0001-launcher-macos.patch" || die "patch 0001 failed"
+    git -C "$SRC_DIR/game-window" apply "$SCRIPT_DIR/patches/0002-game-window-macos.patch" || die "patch 0002 failed"
+    git -C "$SRC_DIR/libc-shim" apply "$SCRIPT_DIR/patches/0003-libc-shim-1.26.66.patch" || die "patch 0003 failed"
+    cp "$SCRIPT_DIR/cocoa-backend/window_cocoa."* "$SCRIPT_DIR/cocoa-backend/window_manager_cocoa."* "$SRC_DIR/game-window/src/" || die "cocoa-backend copy failed"
+  fi
+  ANGLE_OUT="$SCRIPT_DIR/src/angle-src/out/arm64-vulkan"
+  if [ -f "$ANGLE_OUT/libEGL.dylib" ] && [ -f "$ANGLE_OUT/libGLESv2.dylib" ]; then
+    ok "ANGLE (vulkan): $ANGLE_OUT"
+  else
+    die "$(L '缺 ANGLE Vulkan 构建产物（见 docs/BUILD.md 第2节）' 'ANGLE vulkan build missing (see docs/BUILD.md section 2)')"
+  fi
+  if [ -f /opt/homebrew/lib/libMoltenVK.dylib ]; then
+    MOLTENVK_LIB=/opt/homebrew/lib/libMoltenVK.dylib
+  elif [ -f "$SCRIPT_DIR/dist/Minecraft Bedrock $SHORT_VERSION.app/Contents/Frameworks/mvk-angle/libMoltenVK.dylib" ]; then
+    MOLTENVK_LIB="$SCRIPT_DIR/dist/Minecraft Bedrock $SHORT_VERSION.app/Contents/Frameworks/mvk-angle/libMoltenVK.dylib"
+  else
+    die "MoltenVK libMoltenVK.dylib not found (brew install molten-vk)"
+  fi
+  ok "MoltenVK: $MOLTENVK_LIB"
+}
+
+stage_build() {
+  say ""
+  say "== [3/5] $(L '编译 mcpelauncher-client' 'Build mcpelauncher-client') =="
+  BUILD_DIR="$SCRIPT_DIR/src/mcpelauncher-manifest/build-cocoa"
+  local jobs="$OPT_JOBS"
+  [ -n "$jobs" ] || jobs=$(sysctl -n hw.ncpu 2>/dev/null || echo 4)
+  if [ "$OPT_DRYRUN" = 1 ]; then
+    say "[dry-run] cmake --build $BUILD_DIR -j$jobs"
+    return 0
+  fi
+  if [ ! -f "$BUILD_DIR/CMakeCache.txt" ]; then
+    say "→ cmake configure"
+    local sdk; sdk=$(xcrun --show-sdk-path) || die "xcrun --show-sdk-path failed"
+    cmake -S "$SCRIPT_DIR/src/mcpelauncher-manifest" -B "$BUILD_DIR" \
+      -DCMAKE_BUILD_TYPE=Release -DBUILD_UI=OFF -DGAMEWINDOW_SYSTEM=COCOA \
+      -DUSE_SDL3_AUDIO=OFF -DUSE_OWN_CURL=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+      -DCURL_LIBRARIES="$sdk/usr/lib/libcurl.tbd" -DCURL_INCLUDE_DIR="$sdk/usr/include" || die "cmake configure failed"
+  fi
+  cmake --build "$BUILD_DIR" -j"$jobs" || die "cmake build failed"
+  [ -x "$BUILD_DIR/mcpelauncher-client/mcpelauncher-client" ] || die "client binary missing"
+  ok "$(L '编译完成' 'build done'): $BUILD_DIR/mcpelauncher-client/mcpelauncher-client"
+}
+
+stage_package() {
+  say ""
+  say "== [4/5] $(L '打包 .app' 'Package .app') =="
+  APP_OUT="$SCRIPT_DIR/dist/Minecraft Bedrock $SHORT_VERSION.app"
+  if [ "$OPT_DRYRUN" = 1 ]; then
+    say "[dry-run] assemble $APP_OUT"
+    return 0
+  fi
+  rm -rf "$APP_OUT"
+  mkdir -p "$APP_OUT/Contents/MacOS" "$APP_OUT/Contents/Frameworks" "$APP_OUT/Contents/Resources/mvk-angle" "$APP_OUT/Contents/Resources"
+  cp "$BUILD_DIR/mcpelauncher-client/mcpelauncher-client" "$APP_OUT/Contents/MacOS/mcpelauncher-client" || die "cp client failed"
+
+  cat > "$APP_OUT/Contents/MacOS/MinecraftBedrock" <<'EOS'
+#!/bin/bash
+SELF="$(cd "$(dirname "$0")/../.." && pwd)"
+export PATH="$SELF/Contents/MacOS:$PATH"
+export DYLD_LIBRARY_PATH="$SELF/Contents/Frameworks:/opt/homebrew/lib"
+export MCPE_EGL_BACKEND=vulkan
+export MCPE_FAKE_RENDERER="Adreno (TM) 740"
+exec "$SELF/Contents/MacOS/mcpelauncher-client" -dg "$SELF/Contents/Resources/game" -fes > /tmp/mc_app.log 2>&1
+EOS
+  chmod +x "$APP_OUT/Contents/MacOS/MinecraftBedrock"
+
+  local vnoid; vnoid=$(printf '%s' "$SHORT_VERSION" | tr -d .)
+  cat > "$APP_OUT/Contents/Info.plist" <<EOS
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Minecraft $SHORT_VERSION</string>
+	<key>CFBundleExecutable</key>
+	<string>MinecraftBedrock</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>cn.silentstudio.minecraftbedrock.mac.$vnoid</string>
+	<key>CFBundleName</key>
+	<string>Minecraft</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$SHORT_VERSION</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>LSUIElement</key>
+	<false/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>(C) SilentStudio / SilentGameDev.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>
+EOS
+
+  cp "$ANGLE_OUT/libEGL.dylib" "$APP_OUT/Contents/Frameworks/libEGL.dylib" || die "cp libEGL failed"
+  cp "$ANGLE_OUT/libGLESv2.dylib" "$APP_OUT/Contents/Frameworks/libGLESv2.dylib" || die "cp libGLESv2 failed"
+  cp "$ANGLE_OUT/libEGL.dylib" "$APP_OUT/Contents/Resources/mvk-angle/libEGL.dylib"
+  cp "$ANGLE_OUT/libGLESv2.dylib" "$APP_OUT/Contents/Resources/mvk-angle/libGLESv2.dylib"
+  cp "$MOLTENVK_LIB" "$APP_OUT/Contents/Resources/mvk-angle/libMoltenVK.dylib" || die "cp MoltenVK failed"
+  cat > "$APP_OUT/Contents/Resources/mvk-angle/MoltenVK_icd.json" <<'EOS'
+{
+  "file_format_version": "1.2.0",
+  "ICD": {
+    "library_path": "./libMoltenVK.dylib",
+    "api_version": "1.3.0",
+    "is_portability_driver": true
+  }
+}
+EOS
+  cp "$SCRIPT_DIR/assets/AppIcon.icns" "$APP_OUT/Contents/Resources/AppIcon.icns" || warn "AppIcon missing"
+  cp -cR "$SCRIPT_DIR/versions/$SHORT_VERSION/game" "$APP_OUT/Contents/Resources/game" 2>/dev/null \
+    || cp -R "$SCRIPT_DIR/versions/$SHORT_VERSION/game" "$APP_OUT/Contents/Resources/game" || die "cp game dir failed"
+
+  if [ -f "$SCRIPT_DIR/tools/mcpelauncher-webview.m" ]; then
+    clang -fobjc-arc -framework Cocoa -framework WebKit "$SCRIPT_DIR/tools/mcpelauncher-webview.m" \
+      -o "$APP_OUT/Contents/MacOS/mcpelauncher-webview" 2>>"$LOG_FILE" || warn "webview helper build failed"
+  fi
+
+  local bin="$APP_OUT/Contents/MacOS/mcpelauncher-client"
+  install_name_tool -change "./libEGL.dylib" "@executable_path/../Frameworks/libEGL.dylib" "$bin" 2>/dev/null || true
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "$bin" 2>/dev/null || true
+
+  xattr -cr "$APP_OUT" 2>/dev/null || true
+
+  local f
+  for f in "$APP_OUT"/Contents/Frameworks/*.dylib "$APP_OUT"/Contents/Frameworks/mvk-angle/*.dylib; do
+    [ -f "$f" ] || continue
+    codesign --force --sign - "$f" >/dev/null 2>&1 || true
+  done
+  for f in "$APP_OUT/Contents/MacOS/mcpelauncher-client" "$APP_OUT/Contents/MacOS/mcpelauncher-webview"; do
+    [ -f "$f" ] && codesign --force --sign - "$f" >/dev/null 2>&1 || true
+  done
+  codesign --force --sign - "$APP_OUT" >/dev/null 2>&1 || true
+  if ! codesign --verify --deep --strict "$APP_OUT" >/dev/null 2>&1; then
+    # iCloud Documents 的 FinderInfo/fileprovider xattr 会让原地签名失败 → 去 $TMPDIR 签好再放回
+    local tmpapp="$TMPDIR/mcport_sign_$.app"
+    rm -rf "$tmpapp"
+    if cp -cR "$APP_OUT" "$tmpapp" 2>/dev/null || cp -R "$APP_OUT" "$tmpapp" 2>/dev/null; then
+      xattr -cr "$tmpapp"
+      if codesign --force --sign - "$tmpapp" >/dev/null 2>&1; then
+        rm -rf "$APP_OUT"
+        cp -cR "$tmpapp" "$APP_OUT" 2>/dev/null || cp -R "$tmpapp" "$APP_OUT"
+        ok "$(L 'bundle 已在临时目录签名并放回（iCloud xattr 绕行）' 'bundle signed in temp then copied back (iCloud xattr workaround)')"
+      fi
+      rm -rf "$tmpapp"
+    fi
+  fi
+  ok "$(L '打包完成' 'packaged'): $APP_OUT"
+}
+
+stage_verify() {
+  say ""
+  say "== [5/5] $(L '验证' 'Verify') =="
+  APP_OUT="$SCRIPT_DIR/dist/Minecraft Bedrock $SHORT_VERSION.app"
+  if [ "$OPT_DRYRUN" = 1 ]; then
+    say "[dry-run] verify $APP_OUT"
+    return 0
+  fi
+  local fail=0 f
+  for f in \
+    "$APP_OUT/Contents/MacOS/mcpelauncher-client" \
+    "$APP_OUT/Contents/MacOS/MinecraftBedrock" \
+    "$APP_OUT/Contents/Frameworks/libEGL.dylib" \
+    "$APP_OUT/Contents/Frameworks/libGLESv2.dylib" \
+    "$APP_OUT/Contents/Resources/mvk-angle/libMoltenVK.dylib" \
+    "$APP_OUT/Contents/Resources/mvk-angle/MoltenVK_icd.json" \
+    "$APP_OUT/Contents/Resources/game/lib/arm64-v8a/libminecraftpe.so" \
+    "$APP_OUT/Contents/Info.plist"; do
+    if [ -e "$f" ]; then ok "  $(basename "$f")"; else warn "  MISSING: $f"; fail=1; fi
+  done
+  if codesign --verify --deep --strict "$APP_OUT" >/dev/null 2>&1; then
+    ok "codesign --verify"
+  else
+    local vtmp="$TMPDIR/mcport_verify_$.app"
+    rm -rf "$vtmp"; cp -cR "$APP_OUT" "$vtmp" 2>/dev/null || cp -R "$APP_OUT" "$vtmp" 2>/dev/null || true
+    xattr -cr "$vtmp" 2>/dev/null || true
+    if codesign --verify --deep --strict "$vtmp" >/dev/null 2>&1; then
+      ok "codesign --verify (临时副本；Documents 的 iCloud xattr 会让原地验证报 detritus)"
+    else
+      warn "codesign --verify failed"; fail=1
+    fi
+    rm -rf "$vtmp"
+  fi
+  if otool -L "$APP_OUT/Contents/MacOS/mcpelauncher-client" 2>/dev/null | grep -q "Frameworks/libEGL.dylib"; then
+    ok "client links @executable_path/../Frameworks/libEGL.dylib"
+  else
+    warn "client libEGL linkage is not @executable_path-relative"
+    fail=1
+  fi
+  if [ "$fail" != 0 ]; then die "$(L '验证失败' 'verify failed')"; fi
+  say ""
+  ok "$(L '全部完成！' 'All done!')"
+  say "  App: $APP_OUT"
+  say "  $(L '试试' 'Try'): open \"$APP_OUT\""
+  say "  $(L '日志' 'Log'): $LOG_FILE"
+}
+
 main() {
   parse_args "$@"
   start_log
@@ -301,12 +546,18 @@ main() {
   if [ "$OPT_CHECK" = 1 ]; then exit 0; fi
   find_apk
   telemetry_ask
+  SHORT_VERSION=$(short_version "$CHOSEN_VERSION")
   say ""
-  say "$(L '流水线阶段' 'pipeline stages'): unpack → patch → build → package → verify"
+  say "$(L '流水线阶段' 'pipeline stages'): unpack → prepare → build → package → verify"
   say "  APK: $CHOSEN_APK"
-  say "  version: $CHOSEN_VERSION"
+  say "  version: $CHOSEN_VERSION  →  $SHORT_VERSION"
   say "  jobs: ${OPT_JOBS:-auto}"
   say "  telemetry: $TELEMETRY"
   _tee_log "APK=$CHOSEN_APK version=$CHOSEN_VERSION signer=$APK_SIGNER abi=$APK_ABI"
+  stage_unpack
+  stage_prepare
+  stage_build
+  stage_package
+  stage_verify
 }
 main "$@"
