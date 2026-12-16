@@ -227,10 +227,9 @@ function applyHash() {
   const raw = decodeURIComponent((location.hash || '').replace(/^#/, ''));
   if (!raw) return;
   const parts = raw.split('-').filter(Boolean);
-  const first = parts[0].toLowerCase();
-  if (TYPE[first]) $('type').value = first;
-  for (let i = 1; i < parts.length; i++) {
+  for (let i = 0; i < parts.length; i++) {
     const p = parts[i].toLowerCase();
+    if (TYPE[p]) { $('type').value = p; continue; }
     if (/^\d+(\.\d+)*$/.test(p)) { $('version').value = p; continue; }
     if (p.startsWith('mac')) {
       const n = p.slice(3).replace(/[^\d.]/g, '');
