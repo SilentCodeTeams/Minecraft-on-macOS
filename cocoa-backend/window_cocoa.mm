@@ -377,6 +377,7 @@ static NSAttributedString* mceLinkTitle(NSString* str) {
 @interface MCEAppMenuHandler : NSObject
 - (void)showAbout:(id)sender;
 - (void)showPrivacy:(id)sender;
+- (void)showLicenses:(id)sender;
 - (void)showSettings:(id)sender;
 - (void)promptStatsIfNeeded;
 - (void)selectSettingsPageByIndex:(NSInteger)sel;
@@ -609,6 +610,73 @@ We handle personal information in accordance with the Australian Privacy Princip
 Singapore (PDPA)
 We rely on your consent for Usage Statistics. You may withdraw consent and request access or correction. You may contact the PDPC.
 )MCEPRIVACY";
+
+static const char* kMCELicenseTextCN = R"MCELICENSE(开源许可与致谢
+
+Minecraft on macOS 是一个开源的非官方 macOS 兼容层。本应用不包含任何 Minecraft 游戏文件——游戏本体来自您自有的 Minecraft 正版授权。
+
+本应用离不开下面这些开源项目：
+
+mcpelauncher-manifest — GPL-3.0
+  Android bionic ELF loader（linker）、libc-shim、FakeJni / jnivm、FakeAndroid 框架层与启动核心。
+  https://github.com/minecraft-linux/mcpelauncher-manifest
+
+ANGLE — BSD-3-Clause
+  OpenGL ES → Metal 的图形翻译层。
+  https://chromium.googlesource.com/angle/angle
+
+Cocoa 窗口后端 — MIT
+  本仓库自研：NSWindow + CAMetalLayer 窗口、输入事件、FBO 合成器、设置窗口与隐私弹窗等。
+  https://github.com/SilentCodeTeams/Minecraft-on-macOS
+
+还有：
+• libc-shim / fakejnivm / fake_egl 等（来自 mcpelauncher 及本项目的修改，GPL-3.0）
+• Apple 系统框架（AppKit、Metal、CoreFoundation 等），依 Apple SDK 许可使用
+
+致谢
+感谢 mcpelauncher 项目及其贡献者；感谢 ANGLE 与 Chromium 社区；感谢所有为本项目提交 issue、测试和反馈的人。
+
+许可声明
+• 本仓库对 mcpelauncher-manifest 的补丁以 GPL-3.0 发布。
+• ANGLE 的版权归其作者所有，按 BSD-3-Clause 使用（保留版权声明）。
+• 自研 Cocoa 后端代码以 MIT 许可发布。
+• Minecraft 是 Mojang Synergies AB 的商标。本应用与 Mojang Synergies AB 及 Microsoft 无任何关联，也未获其认可或授权。
+• 完整许可文本见仓库中的 LICENSE-NOTES.md 和各自源码文件头部的声明。
+
+GitHub: https://github.com/SilentCodeTeams/Minecraft-on-macOS)MCELICENSE";
+static const char* kMCELicenseTextEN = R"MCELICENSE(Open Source Licenses & Credits
+
+Minecraft on macOS is an open-source, unofficial compatibility layer for macOS. It does not include any Minecraft game files — the game comes from your own licensed copy of Minecraft.
+
+This app exists thanks to these open-source projects:
+
+mcpelauncher-manifest — GPL-3.0
+  Android bionic ELF loader (linker), libc-shim, FakeJni / jnivm, the FakeAndroid framework layer and the launch core.
+  https://github.com/minecraft-linux/mcpelauncher-manifest
+
+ANGLE — BSD-3-Clause
+  The OpenGL ES → Metal translation layer.
+  https://chromium.googlesource.com/angle/angle
+
+Cocoa window backend — MIT
+  Written for this repository: the NSWindow + CAMetalLayer window, input handling, FBO compositor, settings window and privacy dialogs.
+  https://github.com/SilentCodeTeams/Minecraft-on-macOS
+
+Also:
+• libc-shim / fakejnivm / fake_egl, etc. (from mcpelauncher and modified in this project, GPL-3.0)
+• Apple system frameworks (AppKit, Metal, CoreFoundation, …), used under the Apple SDK license.
+
+Credits
+Thanks to the mcpelauncher project and its contributors, the ANGLE and Chromium communities, and everyone who reported issues, tested or gave feedback.
+
+License notes
+• Patches to mcpelauncher-manifest in this repository are licensed under GPL-3.0.
+• ANGLE is copyright its authors and used under BSD-3-Clause (copyright notices retained).
+• The Cocoa backend code in this repository is released under the MIT License.
+• Minecraft is a trademark of Mojang Synergies AB. This app is not affiliated with, endorsed by, or authorized by Mojang Synergies AB or Microsoft.
+• Full license texts are in LICENSE-NOTES.md in the repository and in the headers of the respective source files.
+
+GitHub: https://github.com/SilentCodeTeams/Minecraft-on-macOS)MCELICENSE";
 
 struct MceLangStr { const char* lang; const char* key; const char* val; };
 static const MceLangStr kMceLangStr[] = {
@@ -992,6 +1060,33 @@ static void mceResolveRegion(void (^cb)(int region)) {
     [w makeKeyAndOrderFront:nil];
 }
 
+- (void)presentLicensesWindow:(BOOL)isCN {
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 560, 520)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                backing:NSBackingStoreBuffered
+                                                  defer:NO];
+    [w setTitle:(isCN ? @"开源许可与致谢" : @"Open Source Licenses & Credits")];
+    [w setReleasedWhenClosed:NO];
+    [w center];
+
+    NSScrollView* sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, 16, 528, 488)];
+    [sv setHasVerticalScroller:YES];
+    [sv setDrawsBackground:YES];
+    NSTextView* tv = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 528, 488)];
+    [tv setEditable:NO];
+    [tv setSelectable:YES];
+    [tv setFont:[NSFont systemFontOfSize:12]];
+    [tv setString:[NSString stringWithUTF8String:(isCN ? kMCELicenseTextCN : kMCELicenseTextEN)]];
+    [[w contentView] addSubview:sv];
+    [sv setDocumentView:tv];
+    [w makeKeyAndOrderFront:nil];
+}
+
+- (void)showLicenses:(id)sender {
+    NSString* lang = [NSString stringWithUTF8String:mceLangCode()];
+    [self presentLicensesWindow:[lang hasPrefix:@"zh"]];
+}
+
 - (void)showPrivacy:(id)sender {
     mceResolveRegion(^(int region) {
         [self presentPrivacyWindow:(region == 1)];
@@ -1317,7 +1412,7 @@ static id g_mceSettingsSidebarDS = nil;
     NSButton* apriv = [NSButton buttonWithTitle:mceL("privacy") target:self action:@selector(showPrivacy:)];
     [apriv setBordered:NO]; [apriv setAttributedTitle:mceLinkTitle(mceL("privacy"))];
     [alinks addArrangedSubview:apriv];
-    NSButton* alic = [NSButton buttonWithTitle:mceL("open_source_licenses") target:self action:@selector(openLicenseNotes:)];
+    NSButton* alic = [NSButton buttonWithTitle:mceL("open_source_licenses") target:self action:@selector(showLicenses:)];
     [alic setBordered:NO]; [alic setAttributedTitle:mceLinkTitle(mceL("open_source_licenses"))];
     [alinks addArrangedSubview:alic];
     [pAbout addSubview:alinks];
