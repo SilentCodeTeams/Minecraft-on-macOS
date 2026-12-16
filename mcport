@@ -40,7 +40,7 @@ ok()   { printf '%s[ok]%s %s\n' "$C_OK" "$C_RST" "$*"; _tee_log "[ok] $*"; }
 warn() { printf '%s[!]%s  %s\n' "$C_WARN" "$C_RST" "$*"; _tee_log "[!] $*"; }
 die()  { printf '%s[x]%s  %s\n' "$C_ERR" "$C_RST" "$*" >&2; _tee_log "[x] $*"; exit 1; }
 
-OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""; OPT_TELEMETRY="ask"; OPT_FORCE=0; OPT_DMG=0; OPT_SMOKE=0
+OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""; OPT_TELEMETRY="ask"; OPT_FORCE=0; OPT_DMG=0; OPT_SMOKE=1
 OS=""; UNAME_S=$(uname -s); UNAME_M=$(uname -m)
 TELEMETRY=0
 
@@ -57,7 +57,8 @@ mcport — Minecraft Bedrock APK → macOS APP
   ./mcport --dry-run        只打印将要做的事
   ./mcport --force          忽略已解包/已编译的缓存，强制重来
   ./mcport --dmg            打包完后顺便出 DMG（dist/Minecraft-on-macOS-<ver>-arm64.dmg）
-  ./mcport --smoke          打包后冒烟测试：跑 12 秒，崩了自动分析日志归因
+  ./mcport --smoke          打包后冒烟测试（默认开启）
+  ./mcport --no-smoke       不跑冒烟测试（快速打包）
   ./mcport --jobs N         并行编译数
   ./mcport --lang zh|en     界面语言（默认跟 LANG）
   ./mcport --telemetry yes|no  是否允许上传构建日志（默认会问）
@@ -78,7 +79,8 @@ Usage:
   ./mcport --dry-run        print what would be done
   ./mcport --force          ignore existing unpack/build cache and redo
   ./mcport --dmg            also build a DMG (dist/Minecraft-on-macOS-<ver>-arm64.dmg)
-  ./mcport --smoke          post-build smoke test + automatic crash attribution
+  ./mcport --smoke          post-build smoke test (default on)
+  ./mcport --no-smoke       skip the smoke test
   ./mcport --jobs N         parallel build jobs
   ./mcport --lang zh|en     UI language (default follows LANG)
   ./mcport --telemetry yes|no  allow build-log upload (asks otherwise)
@@ -101,6 +103,7 @@ parse_args() {
       --force) OPT_FORCE=1 ;;
       --dmg) OPT_DMG=1 ;;
       --smoke) OPT_SMOKE=1 ;;
+      --no-smoke) OPT_SMOKE=0 ;;
       --apk) shift; [ $# -gt 0 ] || die "--apk needs a path"; OPT_APK=$1 ;;
       --apk=*) OPT_APK=${1#--apk=} ;;
       --jobs) shift; [ $# -gt 0 ] || die "--jobs needs a number"; OPT_JOBS=$1 ;;
@@ -159,7 +162,7 @@ env_check() {
   if xcode-select -p >/dev/null 2>&1; then ok "Xcode CLT: $(xcode-select -p)"; else warn "$(L '缺 Xcode 命令行工具 → xcode-select --install' 'missing Xcode CLT → xcode-select --install')"; missing="$missing clt"; fi
   if have clang; then ok "clang: $(clang --version 2>/dev/null | head -1)"; else warn "missing clang"; missing="$missing clang"; fi
   if have cmake; then ok "cmake: $(cmake --version 2>/dev/null | head -1)"; else warn "$(L '缺 cmake → brew install cmake' 'missing cmake → brew install cmake')"; missing="$missing cmake"; fi
-  for t in git curl unzip iconv codesign openssl; do
+  for t in git curl unzip iconv codesign openssl python3; do
     if have $t; then ok "$t: $(command -v $t)"; else warn "missing $t"; missing="$missing $t"; fi
   done
   if have brew; then ok "Homebrew: $(brew --version 2>/dev/null | head -1)"; else warn "$(L '没装 Homebrew（要自动装依赖才需要）' 'no Homebrew (only needed for auto-install)')"; fi
@@ -171,6 +174,7 @@ env_check() {
       if ! have brew; then die "$(L '没有 Homebrew，无法自动安装。先装 Homebrew：https://brew.sh' 'no Homebrew; cannot auto-install. Install it first: https://brew.sh')"; fi
       local pkgs=""
       case " $missing " in *" cmake "*) pkgs="$pkgs cmake" ;; esac
+      case " $missing " in *" python3 "*) if have apt-get; then pkgs="$pkgs python3"; elif have dnf; then pkgs="$pkgs python3"; elif have yum; then pkgs="$pkgs python3"; fi ;; esac
       if [ -n "$pkgs" ]; then
         say "→ brew install$pkgs"
         if [ "$OPT_DRYRUN" = 0 ]; then brew install $pkgs || die "brew install failed"; fi
@@ -584,10 +588,10 @@ stage_dmg() {
 stage_compat() {
   say ""
   say "== [兼容检查] $(L 'libminecraftpe 符号' 'libminecraftpe symbols') =="
-  python3 - "$GAME_DIR" "$SCRIPT_DIR" <<'PYEOF' || warn "compat check failed"
+  if ! python3 - "$GAME_DIR" "$SCRIPT_DIR" "$SHORT_VERSION" <<'PYEOF'
 import os, sys, glob, re, subprocess
 
-game, root = sys.argv[1], sys.argv[2]
+game, root, ver = sys.argv[1], sys.argv[2], sys.argv[3]
 pe = os.path.join(game, 'lib', 'arm64-v8a', 'libminecraftpe.so')
 if not os.path.exists(pe):
     print('  (no libminecraftpe.so, skip)'); sys.exit(0)
@@ -646,17 +650,18 @@ def missing_for(pefile):
 cur = missing_for(pe)
 print('  libminecraftpe 未定义: %d, 未能匹配到提供者: %d' % (len(undefs(pe)), len(cur)))
 
+new = set()
 prev_file, prev_ver = None, None
-try:
-    def vkey(v):
-        return [int(x) for x in v.split('.') if x.isdigit()]
-    for f in glob.glob(os.path.join(root, 'versions', '*', 'game', 'lib', 'arm64-v8a', 'libminecraftpe.so')):
-        v = f.split(os.sep)[-5]
-        if f == pe: continue
-        if prev_ver is None or (vkey(v) < vkey(prev_ver) and vkey(v) > vkey(prev_ver or '0')):
-            prev_ver, prev_file = v, f
-except Exception:
-    pass
+def vkey(v):
+    return [int(x) for x in v.split('.') if x.isdigit()]
+cand = []
+for f in glob.glob(os.path.join(root, 'versions', '*', 'game', 'lib', 'arm64-v8a', 'libminecraftpe.so')):
+    v = f.split(os.sep)[-5]
+    if f == pe: continue
+    if vkey(v) < vkey(ver) and '.'.join(v.split('.')[:2]) == '.'.join(ver.split('.')[:2]): cand.append((vkey(v), v, f))
+if cand:
+    cand.sort()
+    _, prev_ver, prev_file = cand[-1]
 
 if prev_file:
     pm = missing_for(prev_file)
@@ -667,7 +672,12 @@ if prev_file:
     else: print('  [ok] 无新增未满足符号')
 else:
     print('  (无上一版可比较)')
+if new:
+    sys.exit(2)
 PYEOF
+  then
+    die "$(L '兼容检查未通过 → 拒绝打包' 'compat check failed — refusing to package')"
+  fi
 }
 
 stage_smoke() {
@@ -744,6 +754,8 @@ elif sig==11 and first:
     print('  → 结论: %s+0x%x 崩溃（%s）' % (first[0], first[1], 'static constructor 阶段' if 'call_constructors' in log else '运行中'))
 PYEOF
   warn "$(L '冒烟测试失败（见上面的自动诊断）' 'smoke test failed (see diagnosis above)')"
+  rm -rf "$app"
+  die "$(L '冒烟测试未通过 → 已删除 dist 里的 app（拒绝产出）' 'smoke test failed — app removed, refusing to ship')"
 }
 main() {
   parse_args "$@"
