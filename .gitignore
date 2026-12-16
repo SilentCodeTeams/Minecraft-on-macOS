@@ -13,3 +13,4 @@ versions/
 dist/
 apks/
 .mcport/
+.DS_Store
