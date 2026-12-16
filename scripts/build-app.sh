@@ -13,6 +13,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/Contents/"{MacOS,Frameworks,Resources}
 cp "$CLIENT" "$OUT/Contents/MacOS/mcpelauncher-client"
 ln -sfn "$(cd "$GAME_DIR" && pwd)" "$OUT/Contents/Resources/game"
+cp "$REPO_DIR/assets/AppIcon.icns" "$OUT/Contents/Resources/AppIcon.icns"
 
 PLIST="$OUT/Contents/Info.plist"
 cat > "$PLIST" <<EOS
@@ -23,6 +24,7 @@ cat > "$PLIST" <<EOS
   <key>CFBundleDisplayName</key><string>Minecraft $VERSION</string>
   <key>CFBundleIdentifier</key><string>cn.silentstudio.minecraftbedrock.mac.$VERSION</string>
   <key>CFBundleExecutable</key><string>MinecraftBedrock</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>1</string>
