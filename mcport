@@ -230,6 +230,13 @@ find_apk() {
   say "== $(L '找 Minecraft APK' 'Find Minecraft APK') =="
   local cands="" f
   if [ -n "$OPT_APK" ]; then
+    if [ ! -f "$OPT_APK" ]; then
+      # 路径写错也宽容一下：按文件名到 apks/ 里找
+      local bn; bn=$(basename "$OPT_APK")
+      for f in "$SCRIPT_DIR/apks/$bn" "$RUN_DIR/apks/$bn" "$RUN_DIR/$bn"; do
+        if [ -f "$f" ]; then OPT_APK=$f; say "$(L '（按文件名找到）' '(matched by filename)'): $f"; break; fi
+      done
+    fi
     [ -f "$OPT_APK" ] || die "$(L '找不到' 'not found'): $OPT_APK"
     cands="$OPT_APK"
   else
@@ -240,18 +247,22 @@ $f"
     done
   fi
   [ -n "$(printf '%s' "$cands" | tr -d ' \n')" ] || die "$(L '运行目录没找到 .apk（放一个 Minecraft APK 在这，或 --apk 指定）' 'no .apk in run dir (drop one here or use --apk)')"
-  local found=0 best="" bestver="" all=""
+  local found=0 best="" bestver="" all="" skipped=0
   local IFS='
 '
   for f in $cands; do
     [ -n "$f" ] || continue
     if apk_probe "$f"; then
-      found=$((found+1))
       say "  APK: $f"
       say "    → versionName=$APK_VERSION  ABI=$APK_ABI"
       say "    → $(L '签名者 CN' 'signer CN'): $APK_SIGNER"
       say "    → $(L '指纹' 'fingerprint'): $APK_FP"
-      if [ "$APK_ABI" != "arm64-v8a" ]; then warn "ABI 为 $APK_ABI (非 arm64-v8a): 当前 macOS 版不支持 32 位包"; fi
+      if [ "$APK_ABI" != "arm64-v8a" ]; then
+        warn "$(L '跳过：ABI 不支持' 'skip: unsupported ABI'): $APK_ABI ($(L '当前 macOS 版只支持 arm64-v8a 的 64 位包' 'only arm64-v8a is supported'))"
+        skipped=$((skipped+1))
+        continue
+      fi
+      found=$((found+1))
       all="${all}${APK_VERSION}|${f}
 "
       if [ -z "$best" ]; then best=$f; bestver=$APK_VERSION; fi
@@ -259,6 +270,9 @@ $f"
       warn "$(L '不是 Minecraft APK / 读不了' 'not a Minecraft APK / unreadable'): $f"
     fi
   done
+  if [ "$found" -eq 0 ] && [ "$skipped" -gt 0 ]; then
+    die "$(L '找到的 APK 都是 32 位 (armeabi-v7a) 的 —— 当前 macOS 版只支持 arm64-v8a 的 64 位包，换一个 64 位 APK' 'only 32-bit (armeabi-v7a) APKs found — this build needs arm64-v8a')"
+  fi
   [ "$found" -gt 0 ] || die "$(L '没找到有效的 Minecraft APK' 'no valid Minecraft APK found')"
   if [ "$found" -eq 1 ]; then
     CHOSEN_APK=$best; CHOSEN_VERSION=$bestver
