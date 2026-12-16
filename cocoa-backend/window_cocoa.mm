@@ -1740,7 +1740,7 @@ static id g_mceSettingsSidebarDS = nil;
     NSString* ver = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     if (!ver) ver = @"";
     NSOperatingSystemVersion ov = [[NSProcessInfo processInfo] operatingSystemVersion];
-    NSString* u = [NSString stringWithFormat:@"https://silentcodeteams.github.io/Minecraft-on-macOS/report.html#bug-%@-mac%ld.%ld", ver, (long)ov.majorVersion, (long)ov.minorVersion];
+    NSString* u = [NSString stringWithFormat:@"https://silentcodeteams.github.io/Minecraft-on-macOS/report.html?lang=%s#bug-%@-mac%ld.%ld", mceLangCode(), ver, (long)ov.majorVersion, (long)ov.minorVersion];
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:u]];
 }
 - (void)showSettings:(id)sender {
