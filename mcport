@@ -243,7 +243,7 @@ find_apk() {
     [ -f "$OPT_APK" ] || die "$(L '找不到' 'not found'): $OPT_APK"
     cands="$OPT_APK"
   else
-    for f in "$RUN_DIR"/*.apk "$RUN_DIR"/apks/*.apk; do
+    for f in "$RUN_DIR"/*.apk "$RUN_DIR"/*.apk.aspx "$RUN_DIR"/apks/*.apk "$RUN_DIR"/apks/*.apk.aspx; do
       [ -f "$f" ] || continue
       cands="$cands
 $f"
@@ -412,7 +412,11 @@ export PATH="$SELF/Contents/MacOS:$PATH"
 export DYLD_LIBRARY_PATH="$SELF/Contents/Frameworks:/opt/homebrew/lib"
 export MCPE_EGL_BACKEND=vulkan
 export MCPE_FAKE_RENDERER="Adreno (TM) 740"
-exec "$SELF/Contents/MacOS/mcpelauncher-client" -dg "$SELF/Contents/Resources/game" -fes > /tmp/mc_app.log 2>&1
+# 1.26.71+: libminecraftpe 需要 FMOD::System::getVersion（宿主 libfmod.dylib 没有）→ 用游戏自带的 libfmod.so
+VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SELF/Contents/Info.plist" 2>/dev/null)"
+DF=""
+case "$VER" in 1.26.71*) DF="-df" ;; esac
+exec "$SELF/Contents/MacOS/mcpelauncher-client" -dg "$SELF/Contents/Resources/game" -fes $DF > /tmp/mc_app.log 2>&1
 EOS
   chmod +x "$APP_OUT/Contents/MacOS/MinecraftBedrock"
 
@@ -574,6 +578,95 @@ stage_dmg() {
   ok "DMG: $dmg ($(du -h "$dmg" | cut -f1))"
 }
 
+stage_compat() {
+  say ""
+  say "== [兼容检查] $(L 'libminecraftpe 符号' 'libminecraftpe symbols') =="
+  python3 - "$GAME_DIR" "$SCRIPT_DIR" <<'PYEOF' || warn "compat check failed"
+import os, sys, glob, re, subprocess
+
+game, root = sys.argv[1], sys.argv[2]
+pe = os.path.join(game, 'lib', 'arm64-v8a', 'libminecraftpe.so')
+if not os.path.exists(pe):
+    print('  (no libminecraftpe.so, skip)'); sys.exit(0)
+
+def nm(args):
+    try:
+        r = subprocess.run(['/usr/bin/nm'] + args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return r.stdout.decode('utf-8', 'ignore').splitlines()
+    except Exception:
+        return []
+
+def undefs(path):
+    out = set()
+    for l in nm(['-D', '-u', path]):
+        p2 = l.split()
+        if len(p2) >= 2: out.add(p2[-1])
+    return out
+
+def defineds(path):
+    out = set()
+    for l in nm(['-D', '--defined-only', path]):
+        p2 = l.split()
+        if len(p2) >= 3: out.add(p2[-1])
+    return out
+
+def macho_defineds(path):
+    out = set()
+    for l in nm(['-gU', path]):
+        p2 = l.split()
+        if p2: out.add(p2[-1])
+    return out
+
+def shim_names():
+    names = set()
+    for f in glob.glob(os.path.join(root, 'src/mcpelauncher-manifest/libc-shim/src/*.cpp')):
+        s = open(f, errors='ignore').read()
+        names |= set(re.findall(r'\{"([A-Za-z_][A-Za-z0-9_]*)"', s))
+    for f in glob.glob(os.path.join(root, 'src/mcpelauncher-manifest/mcpelauncher-client/src/**/*.cpp'), recursive=True):
+        s = open(f, errors='ignore').read()
+        names |= set(re.findall(r'syms\["([^"]+)"\]', s))
+    return names
+
+def missing_for(pefile):
+    u = undefs(pefile)
+    prov = set(shim_names())
+    d = os.path.dirname(pefile)
+    for f in glob.glob(os.path.join(d, '*.so')):
+        if os.path.basename(f) != 'libminecraftpe.so': prov |= defineds(f)
+    mb = os.path.join(root, 'src/mcpelauncher-manifest/mcpelauncher-mac-bin/lib')
+    for f in glob.glob(os.path.join(mb, 'arm64-v8a', '*.so')): prov |= defineds(f)
+    for f in glob.glob(os.path.join(mb, 'native/arm64-v8a', '*.dylib')): prov |= macho_defineds(f)
+    cl = os.path.join(root, 'src/mcpelauncher-manifest/build-cocoa/mcpelauncher-client/mcpelauncher-client')
+    if os.path.exists(cl): prov |= macho_defineds(cl)
+    return u - prov
+
+cur = missing_for(pe)
+print('  libminecraftpe 未定义: %d, 未能匹配到提供者: %d' % (len(undefs(pe)), len(cur)))
+
+prev_file, prev_ver = None, None
+try:
+    def vkey(v):
+        return [int(x) for x in v.split('.') if x.isdigit()]
+    for f in glob.glob(os.path.join(root, 'versions', '*', 'game', 'lib', 'arm64-v8a', 'libminecraftpe.so')):
+        v = f.split(os.sep)[-5]
+        if f == pe: continue
+        if prev_ver is None or (vkey(v) < vkey(prev_ver) and vkey(v) > vkey(prev_ver or '0')):
+            prev_ver, prev_file = v, f
+except Exception:
+    pass
+
+if prev_file:
+    pm = missing_for(prev_file)
+    new = cur - pm
+    print('  与上一版 %s 比较 → 新增未满足符号: %d' % (prev_ver, len(new)))
+    for n in sorted(new)[:30]: print('    ' + n)
+    if new: print('  [!] 若启动报 cannot locate symbol，需补 shim / 更新宿主库')
+    else: print('  [ok] 无新增未满足符号')
+else:
+    print('  (无上一版可比较)')
+PYEOF
+}
+
 main() {
   parse_args "$@"
   start_log
@@ -593,6 +686,7 @@ main() {
   stage_unpack
   stage_prepare
   stage_build
+  stage_compat
   stage_package
   stage_verify
   if [ "$OPT_DMG" = 1 ]; then stage_dmg; fi

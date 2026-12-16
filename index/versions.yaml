@@ -9,7 +9,10 @@ versions:
     manifest: version/1.26.66/manifest.json
     changelog: version/1.26.66/changelog.md
     download: https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases/download/v1.26.66/Minecraft-on-macOS-1.26.66-arm64.dmg
-    sha256: ""
+    downloads:
+      - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.66/Minecraft-on-macOS-1.26.66-arm64.dmg
+      - https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases/download/v1.26.66/Minecraft-on-macOS-1.26.66-arm64.dmg
+    sha256: "b69bd0aa4910113e3ab1650ca2b0a23ab35fd6a9e217eb710e9441da6d8fc279"
   - version: 1.21.72
     release_date: 2026-12-08
     channel: legacy
