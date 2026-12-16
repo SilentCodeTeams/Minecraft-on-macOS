@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "latest": "1.26.66",
+  "versions": [
+    {
+      "version": "1.26.66",
+      "release_date": "2026-12-16",
+      "manifest": "version/1.26.66/manifest.json"
+    },
+    {
+      "version": "1.21.72",
+      "release_date": "2026-12-08",
+      "manifest": "version/1.21.72/manifest.json"
+    }
+  ]
+}

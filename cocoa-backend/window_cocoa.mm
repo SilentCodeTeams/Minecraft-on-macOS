@@ -999,6 +999,8 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
 }
 
 static NSView* g_mceSettingsHolder = nil;
+static NSArray* g_mceSettingsTabButtons = nil;
+static NSView* g_mceSettingsSelectPill = nil;
 
 - (void)selectSettingsPage:(id)sender {
     NSInteger sel = [[(NSButton*)sender identifier] integerValue];
@@ -1007,6 +1009,16 @@ static NSView* g_mceSettingsHolder = nil;
     NSArray* panes = holder.subviews;
     for (NSUInteger k = 0; k < panes.count; k++)
         [(NSView*)panes[k] setHidden:((NSInteger)k != sel)];
+    for (NSUInteger k = 0; k < g_mceSettingsTabButtons.count; k++) {
+        NSButton* b = (NSButton*)g_mceSettingsTabButtons[k];
+        BOOL on = ((NSInteger)k == sel);
+        [b setContentTintColor:(on ? [NSColor whiteColor] : [NSColor labelColor])];
+        [b setNeedsDisplay:YES];
+    }
+    if (g_mceSettingsSelectPill && sel >= 0 && sel < (NSInteger)g_mceSettingsTabButtons.count) {
+        NSButton* b = (NSButton*)g_mceSettingsTabButtons[sel];
+        g_mceSettingsSelectPill.frame = b.frame;
+    }
 }
 
 - (void)openDataFolder:(id)sender {
@@ -1025,7 +1037,7 @@ static NSView* g_mceSettingsHolder = nil;
     @catch (NSException* e) { fprintf(stderr, "SETEXC: %s | %s\n", [[e name] UTF8String], [[e reason] UTF8String]); }
 }
 - (void)showSettingsImpl:(id)sender {
-    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 640, 470)
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 680, 470)
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                                                          NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView)
                                                 backing:NSBackingStoreBuffered defer:NO];
@@ -1036,144 +1048,200 @@ static NSView* g_mceSettingsHolder = nil;
     [w setReleasedWhenClosed:NO];
     [w center];
 
-    NSVisualEffectView* bg = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 640, 470)];
+    NSVisualEffectView* bg = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 680, 470)];
     [bg setMaterial:NSVisualEffectMaterialUnderWindowBackground];
     [bg setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
     [bg setState:NSVisualEffectStateActive];
     [w setContentView:bg];
 
-    // 左侧 sidebar（vibrancy）
-    NSVisualEffectView* sidebar = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 150, 470)];
+    NSVisualEffectView* sidebar = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 178, 470)];
     [sidebar setMaterial:NSVisualEffectMaterialSidebar];
     [sidebar setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
     [sidebar setState:NSVisualEffectStateActive];
     [bg addSubview:sidebar];
 
-    NSStackView* sbStack = [[NSStackView alloc] initWithFrame:NSMakeRect(12, 62, 126, 300)];
-    [sbStack setOrientation:NSUserInterfaceLayoutOrientationVertical];
-    [sbStack setAlignment:NSLayoutAttributeLeading];
-    [sbStack setSpacing:2];
+    NSTextField* sbTitle = [NSTextField labelWithString:mceL("settings_title")];
+    [sbTitle setFont:[NSFont systemFontOfSize:13 weight:NSFontWeightSemibold]];
+    [sbTitle setTextColor:[NSColor secondaryLabelColor]];
+    [sbTitle setFrameOrigin:NSMakePoint(20, 470 - 78)];
+    [sidebar addSubview:sbTitle];
+
     NSArray* tabTitles = @[mceL("tab_general"), mceL("tab_data"), mceL("tab_about")];
+    NSArray* tabSymbols = @[@"gearshape", @"folder", @"info.circle"];
+    NSMutableArray* tabBtns = [NSMutableArray array];
     for (int k = 0; k < 3; k++) {
         NSButton* b = [NSButton buttonWithTitle:tabTitles[k] target:self action:@selector(selectSettingsPage:)];
         [b setBordered:NO];
         [b setIdentifier:[NSString stringWithFormat:@"%d", k]];
+        [b setImage:[NSImage imageWithSystemSymbolName:tabSymbols[k] accessibilityDescription:nil]];
+        [b setImagePosition:NSImageLeft];
         [b setAlignment:NSTextAlignmentLeft];
         [b setFont:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium]];
         [b setContentTintColor:[NSColor labelColor]];
-        [sbStack addArrangedSubview:b];
+        [b setFrame:NSMakeRect(10, 470 - 116 - k * 36, 140, 30)];
+        [b setWantsLayer:YES];
+        [b.layer setCornerRadius:6];
+        [sidebar addSubview:b];
+        [tabBtns addObject:b];
     }
-    [sidebar addSubview:sbStack];
+    g_mceSettingsTabButtons = [tabBtns copy];
 
-    NSView* holder = [[NSView alloc] initWithFrame:NSMakeRect(150, 0, 490, 470)];
+    NSView* pill = [[NSView alloc] initWithFrame:NSMakeRect(10, 470 - 116, 140, 30)];
+    [pill setWantsLayer:YES];
+    [pill.layer setCornerRadius:6];
+    [pill.layer setBackgroundColor:[[NSColor controlAccentColor] CGColor]];
+    [sidebar addSubview:pill positioned:NSWindowBelow relativeTo:tabBtns[0]];
+    g_mceSettingsSelectPill = pill;
+
+    NSBox* vline = [[NSBox alloc] initWithFrame:NSMakeRect(178, 0, 1, 470)];
+    [vline setBoxType:NSBoxSeparator];
+    [bg addSubview:vline];
+
+    NSView* holder = [[NSView alloc] initWithFrame:NSMakeRect(179, 0, 501, 470)];
     g_mceSettingsHolder = holder;
     [bg addSubview:holder];
 
-    // ---- pane: general ----
-    NSView* pGeneral = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 490, 470)];
-    NSStackView* gst = [[NSStackView alloc] initWithFrame:NSMakeRect(24, 56, 442, 390)];
-    [gst setOrientation:NSUserInterfaceLayoutOrientationVertical];
-    [gst setAlignment:NSLayoutAttributeLeading];
-    [gst setSpacing:8];
-
+    // ---------- 通用 ----------
+    NSView* pGeneral = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
     NSTextField* gtitle = [NSTextField labelWithString:mceL("tab_general")];
-    [gtitle setFont:[NSFont systemFontOfSize:20 weight:NSFontWeightSemibold]];
-    [gst addArrangedSubview:gtitle];
+    [gtitle setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
+    [gtitle setFrame:NSMakeRect(24, 408, 300, 32)];
+    [pGeneral addSubview:gtitle];
 
-    NSStackView* langRow = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 440, 26)];
-    [langRow setOrientation:NSUserInterfaceLayoutOrientationHorizontal];
-    [langRow setSpacing:8];
-    [langRow addArrangedSubview:[NSTextField labelWithString:mceL("language")]];
-    NSPopUpButton* langPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 180, 26) pullsDown:NO];
+    NSBox* cardA = [[NSBox alloc] initWithFrame:NSMakeRect(24, 342, 450, 52)];
+    [cardA setBoxType:NSBoxCustom]; [cardA setBorderType:NSNoBorder]; [cardA setCornerRadius:10];
+    [cardA setFillColor:[NSColor controlBackgroundColor]]; [cardA setTitlePosition:NSNoTitle];
+    [pGeneral addSubview:cardA];
+    NSTextField* langLbl = [NSTextField labelWithString:mceL("language")];
+    [langLbl setFont:[NSFont systemFontOfSize:13]];
+    [langLbl setFrame:NSMakeRect(14, 15, 100, 22)];
+    [cardA addSubview:langLbl];
+    NSPopUpButton* langPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(320, 10, 116, 30) pullsDown:NO];
     NSArray* langCodes = @[@"zh-Hans", @"zh-Hant", @"en", @"ja", @"fr", @"de", @"ru", @"es", @"it"];
     [langPop addItemsWithTitles:@[@"简体中文", @"繁體中文", @"English", @"日本語", @"Français", @"Deutsch", @"Русский", @"Español", @"Italiano"]];
     NSUInteger curIdx = [langCodes indexOfObject:[NSString stringWithUTF8String:mceLangCode()]];
     if (curIdx != NSNotFound) [langPop selectItemAtIndex:(NSInteger)curIdx];
-    [langPop setTarget:self];
-    [langPop setAction:@selector(changeLanguage:)];
-    [langRow addArrangedSubview:langPop];
-    [gst addArrangedSubview:langRow];
+    [langPop setTarget:self]; [langPop setAction:@selector(changeLanguage:)];
+    [cardA addSubview:langPop];
 
-    NSButton* cb = [NSButton checkboxWithTitle:mceL("stats") target:self action:@selector(toggleStats:)];
-    [cb setState:mceUsageStatsEnabled() ? NSControlStateValueOn : NSControlStateValueOff];
-    [gst addArrangedSubview:cb];
-
+    NSBox* cardB = [[NSBox alloc] initWithFrame:NSMakeRect(24, 210, 450, 120)];
+    [cardB setBoxType:NSBoxCustom]; [cardB setBorderType:NSNoBorder]; [cardB setCornerRadius:10];
+    [cardB setFillColor:[NSColor controlBackgroundColor]]; [cardB setTitlePosition:NSNoTitle];
+    [pGeneral addSubview:cardB];
+    NSTextField* statsLbl = [NSTextField labelWithString:mceL("stats")];
+    [statsLbl setFont:[NSFont systemFontOfSize:13]];
+    [statsLbl setFrame:NSMakeRect(14, 84, 300, 22)];
+    [cardB addSubview:statsLbl];
+    NSSwitch* sw = [[NSSwitch alloc] initWithFrame:NSMakeRect(396, 82, 44, 24)];
+    [sw setState:mceUsageStatsEnabled() ? NSControlStateValueOn : NSControlStateValueOff];
+    [sw setTarget:self]; [sw setAction:@selector(toggleStats:)];
+    [cardB addSubview:sw];
     NSTextField* expl = [NSTextField wrappingLabelWithString:mceL("stats_desc")];
     [expl setFont:[NSFont systemFontOfSize:12]];
     [expl setTextColor:[NSColor secondaryLabelColor]];
-    [expl.widthAnchor constraintEqualToConstant:430].active = YES;
-    [gst addArrangedSubview:expl];
+    [expl setFrame:NSMakeRect(14, 12, 422, 64)];
+    [cardB addSubview:expl];
 
     NSButton* pv = [NSButton buttonWithTitle:mceL("privacy") target:self action:@selector(showPrivacy:)];
     [pv setBordered:NO];
     [pv setAttributedTitle:mceLinkTitle(mceL("privacy"))];
-    [gst addArrangedSubview:pv];
+    [pv setAlignment:NSTextAlignmentLeft];
+    [pv setFrame:NSMakeRect(24, 176, 200, 24)];
+    [pGeneral addSubview:pv];
 
     NSTextField* mail = [NSTextField labelWithString:mceL("email_line")];
     [mail setFont:[NSFont systemFontOfSize:12]];
     [mail setTextColor:[NSColor secondaryLabelColor]];
-    [gst addArrangedSubview:mail];
+    [mail setFrame:NSMakeRect(24, 148, 420, 20)];
+    [pGeneral addSubview:mail];
 
     NSTextField* ghNote = [NSTextField wrappingLabelWithString:mceL("issues_note")];
     [ghNote setFont:[NSFont systemFontOfSize:11]];
     [ghNote setTextColor:[NSColor secondaryLabelColor]];
-    [ghNote.widthAnchor constraintEqualToConstant:430].active = YES;
-    [gst addArrangedSubview:ghNote];
+    [ghNote setFrame:NSMakeRect(24, 98, 430, 42)];
+    [pGeneral addSubview:ghNote];
 
-    [pGeneral addSubview:gst];
-
-    // ---- pane: data ----
-    NSView* pData = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 490, 470)];
-    NSStackView* dst = [[NSStackView alloc] initWithFrame:NSMakeRect(24, 56, 442, 390)];
-    [dst setOrientation:NSUserInterfaceLayoutOrientationVertical];
-    [dst setAlignment:NSLayoutAttributeLeading];
-    [dst setSpacing:8];
+    // ---------- 数据 ----------
+    NSView* pData = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
     NSTextField* dtitle = [NSTextField labelWithString:mceL("tab_data")];
-    [dtitle setFont:[NSFont systemFontOfSize:20 weight:NSFontWeightSemibold]];
-    [dst addArrangedSubview:dtitle];
-    NSTextField* dfd = [NSTextField wrappingLabelWithString:mceL("data_folder_desc")];
-    [dfd setFont:[NSFont systemFontOfSize:12]];
-    [dfd setTextColor:[NSColor secondaryLabelColor]];
-    [dfd.widthAnchor constraintEqualToConstant:430].active = YES;
-    [dst addArrangedSubview:dfd];
-    NSButton* odf = [NSButton buttonWithTitle:mceL("open_data_folder") target:self action:@selector(openDataFolder:)];
-    [dst addArrangedSubview:odf];
-    [pData addSubview:dst];
+    [dtitle setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
+    [dtitle setFrame:NSMakeRect(24, 408, 300, 32)];
+    [pData addSubview:dtitle];
 
-    // ---- pane: about ----
-    NSView* pAbout = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 490, 470)];
-    NSStackView* ast = [[NSStackView alloc] initWithFrame:NSMakeRect(24, 56, 442, 390)];
-    [ast setOrientation:NSUserInterfaceLayoutOrientationVertical];
-    [ast setAlignment:NSLayoutAttributeLeading];
-    [ast setSpacing:8];
+    NSBox* cardD = [[NSBox alloc] initWithFrame:NSMakeRect(24, 342, 450, 52)];
+    [cardD setBoxType:NSBoxCustom]; [cardD setBorderType:NSNoBorder]; [cardD setCornerRadius:10];
+    [cardD setFillColor:[NSColor controlBackgroundColor]]; [cardD setTitlePosition:NSNoTitle];
+    [pData addSubview:cardD];
+    NSButton* odf = [NSButton buttonWithTitle:mceL("open_data_folder") target:self action:@selector(openDataFolder:)];
+    [odf setBordered:NO]; [odf setAlignment:NSTextAlignmentLeft];
+    [odf setFont:[NSFont systemFontOfSize:13]];
+    [odf setFrame:NSMakeRect(10, 10, 360, 30)];
+    [cardD addSubview:odf];
+    NSImageView* chev = [[NSImageView alloc] initWithFrame:NSMakeRect(416, 18, 16, 16)];
+    [chev setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
+    [chev setContentTintColor:[NSColor tertiaryLabelColor]];
+    [cardD addSubview:chev];
+
+    NSTextField* dfd = [NSTextField labelWithString:@"~/Library/Application Support/MinecraftonmacOS/"];
+    [dfd setFont:[NSFont systemFontOfSize:11]];
+    [dfd setTextColor:[NSColor secondaryLabelColor]];
+    [dfd setFrame:NSMakeRect(24, 314, 450, 20)];
+    [pData addSubview:dfd];
+    NSTextField* dfdesc = [NSTextField labelWithString:mceL("data_folder_desc")];
+    [dfdesc setFont:[NSFont systemFontOfSize:12]];
+    [dfdesc setTextColor:[NSColor secondaryLabelColor]];
+    [dfdesc setFrame:NSMakeRect(24, 288, 450, 20)];
+    [pData addSubview:dfdesc];
+
+    // ---------- 关于 ----------
+    NSView* pAbout = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
     NSTextField* atitle = [NSTextField labelWithString:mceL("tab_about")];
-    [atitle setFont:[NSFont systemFontOfSize:20 weight:NSFontWeightSemibold]];
-    [ast addArrangedSubview:atitle];
+    [atitle setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
+    [atitle setFrame:NSMakeRect(24, 408, 300, 32)];
+    [pAbout addSubview:atitle];
+
+    NSBox* cardV = [[NSBox alloc] initWithFrame:NSMakeRect(24, 342, 450, 52)];
+    [cardV setBoxType:NSBoxCustom]; [cardV setBorderType:NSNoBorder]; [cardV setCornerRadius:10];
+    [cardV setFillColor:[NSColor controlBackgroundColor]]; [cardV setTitlePosition:NSNoTitle];
+    [pAbout addSubview:cardV];
     NSBundle* b = [NSBundle mainBundle];
     NSString* ver = [b objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     if (!ver) ver = @"";
     NSTextField* aver = [NSTextField labelWithString:[NSString stringWithFormat:mceL("version_line"), ver]];
-    [ast addArrangedSubview:aver];
-    NSButton* bu = [NSButton buttonWithTitle:mceL("check_updates") target:self action:@selector(openReleases:)];
-    [ast addArrangedSubview:bu];
-    NSButton* bre = [NSButton buttonWithTitle:mceL("repo") target:self action:@selector(openGitHub:)];
-    [ast addArrangedSubview:bre];
-    NSButton* bri = [NSButton buttonWithTitle:mceL("report_issue") target:self action:@selector(openIssuesPage:)];
-    [ast addArrangedSubview:bri];
-    [pAbout addSubview:ast];
+    [aver setFont:[NSFont systemFontOfSize:13]];
+    [aver setFrame:NSMakeRect(14, 15, 420, 22)];
+    [cardV addSubview:aver];
+
+    NSBox* cardR = [[NSBox alloc] initWithFrame:NSMakeRect(24, 156, 450, 170)];
+    [cardR setBoxType:NSBoxCustom]; [cardR setBorderType:NSNoBorder]; [cardR setCornerRadius:10];
+    [cardR setFillColor:[NSColor controlBackgroundColor]]; [cardR setTitlePosition:NSNoTitle];
+    [pAbout addSubview:cardR];
+    NSArray* rowTitles = @[mceL("check_updates"), mceL("repo"), mceL("report_issue")];
+    SEL rowSels[3] = {@selector(openReleases:), @selector(openGitHub:), @selector(openIssuesPage:)};
+    for (int k = 0; k < 3; k++) {
+        NSButton* rb = [NSButton buttonWithTitle:rowTitles[k] target:self action:rowSels[k]];
+        [rb setBordered:NO]; [rb setAlignment:NSTextAlignmentLeft];
+        [rb setFont:[NSFont systemFontOfSize:13]];
+        [rb setFrame:NSMakeRect(10, 170 - 17 - k * 56 - 15, 360, 30)];
+        [cardR addSubview:rb];
+        NSImageView* c2 = [[NSImageView alloc] initWithFrame:NSMakeRect(416, 170 - 17 - k * 56 - 8, 16, 16)];
+        [c2 setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
+        [c2 setContentTintColor:[NSColor tertiaryLabelColor]];
+        [cardR addSubview:c2];
+        if (k < 2) {
+            NSBox* sep = [[NSBox alloc] initWithFrame:NSMakeRect(14, 170 - (k + 1) * 56, 422, 1)];
+            [sep setBoxType:NSBoxSeparator];
+            [cardR addSubview:sep];
+        }
+    }
 
     [holder addSubview:pGeneral];
     [holder addSubview:pData];
     [holder addSubview:pAbout];
-    [gst layoutSubtreeIfNeeded];
-    [dst layoutSubtreeIfNeeded];
-    [ast layoutSubtreeIfNeeded];
-    fprintf(stderr, "SETDBG: gst arr=%lu frame=%.0fx%.0f fitting=%.0fx%.0f hidden=%d\n",
-            (unsigned long)gst.arrangedSubviews.count, (double)gst.frame.size.width, (double)gst.frame.size.height,
-            (double)[gst fittingSize].width, (double)[gst fittingSize].height, (int)pGeneral.isHidden);
     [pData setHidden:YES];
     [pAbout setHidden:YES];
 
+    if (tabBtns.count) [self selectSettingsPage:tabBtns[0]];
     [w makeKeyAndOrderFront:nil];
 }
 

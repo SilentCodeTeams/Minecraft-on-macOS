@@ -1,0 +1,11 @@
+{
+  "version": "1.21.72",
+  "channel": "legacy",
+  "release_date": "2026-12-08",
+  "changelog": "changelog.md",
+  "resources": "resource/1.21.72/",
+  "requires": {
+    "os": "macOS 13+",
+    "arch": "arm64"
+  }
+}
