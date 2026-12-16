@@ -30,7 +30,7 @@ cat > "$PLIST" <<EOS
   <key>CFBundleVersion</key><string>1</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
-  <key>NSHumanReadableCopyright</key><string>(C) SilnetStudio / SilentGameDev.</string>
+  <key>NSHumanReadableCopyright</key><string>(C) SilentStudio / SilentGameDev.</string>
 </dict></plist>
 EOS
 

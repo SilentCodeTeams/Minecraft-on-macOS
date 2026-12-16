@@ -333,10 +333,49 @@ int modsFromFlags(NSEventModifierFlags flags) {
 
 
 // ---- 自定义 About 窗口 + 菜单处理 ----
+static NSAttributedString* mceLinkTitle(NSString* str) {
+    NSMutableAttributedString* a = [[NSMutableAttributedString alloc] initWithString:str];
+    [a addAttribute:NSForegroundColorAttributeName value:[NSColor linkColor] range:NSMakeRange(0, a.length)];
+    return a;
+}
+
 @interface MCEAppMenuHandler : NSObject
 - (void)showAbout:(id)sender;
+- (void)showPrivacy:(id)sender;
 - (void)openGitHub:(id)sender;
 @end
+
+static const char* kMCEPrivacyText = R"MCEPRIVACY(
+ Minecraft on macOS 隐私政策
+
+更新日期：2026 年 12 月 16 日
+
+SilentStudio（下称“我们”）是「Minecraft on macOS」（下称“本应用”）的开发者。我们重视您的个人信息保护。依据《中华人民共和国个人信息保护法》《中华人民共和国网络安全法》《中华人民共和国数据安全法》等法律法规，我们制定本政策，说明您在使用本应用时我们如何对待您的个人信息。
+
+一、适用范围
+本政策适用于本应用（Minecraft on macOS）的 macOS 版本。本应用是开源的第三方兼容层，与 Mojang Synergies AB 及 Microsoft 无关联。Minecraft 是 Mojang Synergies AB 的商标。
+
+二、我们收集哪些信息
+本应用本身不收集、不存储、不上传您的个人信息。
+1. 本应用无需注册账号即可单机使用；
+2. 本应用不接入广告、统计或崩溃上报类 SDK，不会获取设备标识符、位置、通讯录、相机或麦克风等信息；
+3. 为运行游戏，本应用会在您的设备本地保存游戏设置、存档和日志（位于 ~/Library/Application Support/mcpelauncher/）。这些数据仅保存在您的设备上，我们无法访问。
+
+三、微软账号登录
+您可以选择登录 Microsoft 账号以使用 Xbox Live、商城或联机等功能。该登录由 Microsoft 提供并受 Microsoft 隐私声明约束。我们不会接触您的密码；登录产生的凭据由 Microsoft 的组件保存在本机。
+
+四、对外提供
+除您使用的 Microsoft / Mojang 官方服务外，我们不会向任何第三方提供您的个人信息，也不会将您的个人信息用于本政策未声明的目的。
+
+五、您的权利
+依据《中华人民共和国个人信息保护法》，您对个人信息享有查阅、复制、更正、补充、删除等权利。由于我们本身不收集您的个人信息，您可以删除本地数据（~/Library/Application Support/mcpelauncher/）以行使删除权。
+
+六、未成年人保护
+如您是未满十四周岁的未成年人，请在监护人陪同下阅读本政策并使用本应用。
+
+七、政策更新与联系方式
+本政策如有更新，将在项目仓库（github.com/SilentCodeTeams/Minecraft-on-macOS）公布。如对本政策有任何疑问，请通过 GitHub Issues 与我们联系。
+)MCEPRIVACY";
 
 @implementation MCEAppMenuHandler
 - (void)showAbout:(id)sender {
@@ -346,7 +385,7 @@ int modsFromFlags(NSEventModifierFlags flags) {
     NSString* ver = [b objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     if (!ver) ver = @"";
 
-    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 460, 450)
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 460, 390)
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
@@ -355,16 +394,16 @@ int modsFromFlags(NSEventModifierFlags flags) {
     [w center];
 
     NSView* cv = [w contentView];
-    NSStackView* st = [[NSStackView alloc] initWithFrame:NSMakeRect(20, 20, 420, 410)];
+    NSStackView* st = [[NSStackView alloc] initWithFrame:NSMakeRect(20, 20, 420, 352)];
     [st setOrientation:NSUserInterfaceLayoutOrientationVertical];
     [st setAlignment:NSLayoutAttributeCenterX];
-    [st setSpacing:6];
+    [st setSpacing:4];
 
-    NSImageView* iv = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 128, 128)];
+    NSImageView* iv = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 96, 96)];
     [iv setImage:[NSApp applicationIconImage]];
     [iv setImageScaling:NSImageScaleProportionallyUpOrDown];
-    [iv.widthAnchor constraintEqualToConstant:128].active = YES;
-    [iv.heightAnchor constraintEqualToConstant:128].active = YES;
+    [iv.widthAnchor constraintEqualToConstant:96].active = YES;
+    [iv.heightAnchor constraintEqualToConstant:96].active = YES;
     [st addArrangedSubview:iv];
 
     NSTextField* title = [NSTextField labelWithString:name];
@@ -380,24 +419,31 @@ int modsFromFlags(NSEventModifierFlags flags) {
     [vline setTextColor:[NSColor secondaryLabelColor]];
     [st addArrangedSubview:vline];
 
-    NSTextField* copy = [NSTextField labelWithString:@"(C) SilnetStudio / SilentGameDev."];
+    NSTextField* copy = [NSTextField labelWithString:@"(C) SilentStudio / SilentGameDev."];
     [copy setFont:[NSFont systemFontOfSize:12]];
     [copy setTextColor:[NSColor secondaryLabelColor]];
     [st addArrangedSubview:copy];
 
-    NSButton* link = [NSButton buttonWithTitle:@"github.com/SilentCodeTeams/Minecraft-on-macOS"
-                                        target:self
-                                        action:@selector(openGitHub:)];
+    NSStackView* linkRow = [[NSStackView alloc] initWithFrame:NSMakeRect(0, 0, 400, 24)];
+    [linkRow setOrientation:NSUserInterfaceLayoutOrientationHorizontal];
+    [linkRow setSpacing:18];
+    [linkRow setAlignment:NSLayoutAttributeCenterY];
+
+    NSButton* link = [NSButton buttonWithTitle:@"项目仓库" target:self action:@selector(openGitHub:)];
     [link setBordered:NO];
-    [st addArrangedSubview:link];
+    [link setAttributedTitle:mceLinkTitle(@"项目仓库")];
+    [linkRow addArrangedSubview:link];
 
     NSButton* eula = [NSButton buttonWithTitle:@"Minecraft 官方 EULA" target:self action:@selector(openEULA:)];
     [eula setBordered:NO];
-    [st addArrangedSubview:eula];
+    [eula setAttributedTitle:mceLinkTitle(@"Minecraft 官方 EULA")];
+    [linkRow addArrangedSubview:eula];
 
-    NSButton* privacy = [NSButton buttonWithTitle:@"隐私政策" target:self action:@selector(openPrivacy:)];
+    NSButton* privacy = [NSButton buttonWithTitle:@"隐私政策" target:self action:@selector(showPrivacy:)];
     [privacy setBordered:NO];
-    [st addArrangedSubview:privacy];
+    [privacy setAttributedTitle:mceLinkTitle(@"隐私政策")];
+    [linkRow addArrangedSubview:privacy];
+    [st addArrangedSubview:linkRow];
 
     NSTextField* disc = [NSTextField wrappingLabelWithString:@"本产品与 Mojang Synergies AB 及 Microsoft 无关。\nMinecraft 是 Mojang Synergies AB 的商标。"];
     [disc setFont:[NSFont systemFontOfSize:11]];
@@ -415,8 +461,26 @@ int modsFromFlags(NSEventModifierFlags flags) {
 - (void)openEULA:(id)sender {
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://www.minecraft.net/eula"]];
 }
-- (void)openPrivacy:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/docs/PRIVACY.md"]];
+- (void)showPrivacy:(id)sender {
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 540, 500)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                backing:NSBackingStoreBuffered
+                                                  defer:NO];
+    [w setTitle:@"隐私政策"];
+    [w setReleasedWhenClosed:NO];
+    [w center];
+
+    NSScrollView* sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, 16, 508, 468)];
+    [sv setHasVerticalScroller:YES];
+    [sv setDrawsBackground:YES];
+    NSTextView* tv = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 508, 468)];
+    [tv setEditable:NO];
+    [tv setSelectable:YES];
+    [tv setFont:[NSFont systemFontOfSize:12]];
+    [tv setString:[NSString stringWithUTF8String:kMCEPrivacyText]];
+    [[w contentView] addSubview:sv];
+    [sv setDocumentView:tv];
+    [w makeKeyAndOrderFront:nil];
 }
 @end
 
