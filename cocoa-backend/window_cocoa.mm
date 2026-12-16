@@ -346,7 +346,7 @@ int modsFromFlags(NSEventModifierFlags flags) {
     NSString* ver = [b objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
     if (!ver) ver = @"";
 
-    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 460, 330)
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 460, 450)
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
@@ -355,7 +355,7 @@ int modsFromFlags(NSEventModifierFlags flags) {
     [w center];
 
     NSView* cv = [w contentView];
-    NSStackView* st = [[NSStackView alloc] initWithFrame:NSMakeRect(20, 20, 420, 290)];
+    NSStackView* st = [[NSStackView alloc] initWithFrame:NSMakeRect(20, 20, 420, 410)];
     [st setOrientation:NSUserInterfaceLayoutOrientationVertical];
     [st setAlignment:NSLayoutAttributeCenterX];
     [st setSpacing:6];
@@ -391,11 +391,32 @@ int modsFromFlags(NSEventModifierFlags flags) {
     [link setBordered:NO];
     [st addArrangedSubview:link];
 
+    NSButton* eula = [NSButton buttonWithTitle:@"Minecraft 官方 EULA" target:self action:@selector(openEULA:)];
+    [eula setBordered:NO];
+    [st addArrangedSubview:eula];
+
+    NSButton* privacy = [NSButton buttonWithTitle:@"隐私政策" target:self action:@selector(openPrivacy:)];
+    [privacy setBordered:NO];
+    [st addArrangedSubview:privacy];
+
+    NSTextField* disc = [NSTextField wrappingLabelWithString:@"本产品与 Mojang Synergies AB 及 Microsoft 无关。\nMinecraft 是 Mojang Synergies AB 的商标。"];
+    [disc setFont:[NSFont systemFontOfSize:11]];
+    [disc setTextColor:[NSColor secondaryLabelColor]];
+    [disc setAlignment:NSTextAlignmentCenter];
+    [disc.widthAnchor constraintEqualToConstant:410].active = YES;
+    [st addArrangedSubview:disc];
+
     [cv addSubview:st];
     [w makeKeyAndOrderFront:nil];
 }
 - (void)openGitHub:(id)sender {
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS"]];
+}
+- (void)openEULA:(id)sender {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://www.minecraft.net/eula"]];
+}
+- (void)openPrivacy:(id)sender {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/docs/PRIVACY.md"]];
 }
 @end
 
