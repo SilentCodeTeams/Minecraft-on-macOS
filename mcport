@@ -162,7 +162,7 @@ env_check() {
   if xcode-select -p >/dev/null 2>&1; then ok "Xcode CLT: $(xcode-select -p)"; else warn "$(L '缺 Xcode 命令行工具 → xcode-select --install' 'missing Xcode CLT → xcode-select --install')"; missing="$missing clt"; fi
   if have clang; then ok "clang: $(clang --version 2>/dev/null | head -1)"; else warn "missing clang"; missing="$missing clang"; fi
   if have cmake; then ok "cmake: $(cmake --version 2>/dev/null | head -1)"; else warn "$(L '缺 cmake → brew install cmake' 'missing cmake → brew install cmake')"; missing="$missing cmake"; fi
-  for t in git curl unzip iconv codesign openssl python3; do
+  for t in git curl unzip iconv codesign openssl; do
     if have $t; then ok "$t: $(command -v $t)"; else warn "missing $t"; missing="$missing $t"; fi
   done
   if have brew; then ok "Homebrew: $(brew --version 2>/dev/null | head -1)"; else warn "$(L '没装 Homebrew（要自动装依赖才需要）' 'no Homebrew (only needed for auto-install)')"; fi
@@ -174,7 +174,6 @@ env_check() {
       if ! have brew; then die "$(L '没有 Homebrew，无法自动安装。先装 Homebrew：https://brew.sh' 'no Homebrew; cannot auto-install. Install it first: https://brew.sh')"; fi
       local pkgs=""
       case " $missing " in *" cmake "*) pkgs="$pkgs cmake" ;; esac
-      case " $missing " in *" python3 "*) if have apt-get; then pkgs="$pkgs python3"; elif have dnf; then pkgs="$pkgs python3"; elif have yum; then pkgs="$pkgs python3"; fi ;; esac
       if [ -n "$pkgs" ]; then
         say "→ brew install$pkgs"
         if [ "$OPT_DRYRUN" = 0 ]; then brew install $pkgs || die "brew install failed"; fi
@@ -408,7 +407,7 @@ stage_package() {
     say "[dry-run] assemble $APP_OUT"
     return 0
   fi
-  rm -rf "$APP_OUT"
+  _mcport_rmrf "$APP_OUT" || die "无法清理旧 app: $APP_OUT"
   mkdir -p "$APP_OUT/Contents/MacOS" "$APP_OUT/Contents/Frameworks" "$APP_OUT/Contents/Resources/mvk-angle" "$APP_OUT/Contents/Resources"
   cp "$BUILD_DIR/mcpelauncher-client/mcpelauncher-client" "$APP_OUT/Contents/MacOS/mcpelauncher-client" || die "cp client failed"
 
@@ -585,98 +584,146 @@ stage_dmg() {
   ok "DMG: $dmg ($(du -h "$dmg" | cut -f1))"
 }
 
+_mcport_compat_missing() {
+  local pe="$1" out="$2" t="$2.tmp"
+  nm -D -u "$pe" 2>/dev/null | awk 'NF>=2{print $NF}' | sort -u > "$t.u"
+  {
+    local f
+    for f in "$(dirname "$pe")"/*.so; do
+      [ "$f" = "$pe" ] && continue
+      nm -D --defined-only "$f" 2>/dev/null | awk 'NF>=3{print $NF}'
+    done
+    local mb="$SCRIPT_DIR/src/mcpelauncher-manifest/mcpelauncher-mac-bin/lib"
+    for f in "$mb"/arm64-v8a/*.so; do nm -D --defined-only "$f" 2>/dev/null | awk 'NF>=3{print $NF}'; done
+    for f in "$mb"/native/arm64-v8a/*.dylib; do nm -gU "$f" 2>/dev/null | awk '{print $NF}'; done
+    nm -gU "$SCRIPT_DIR/src/mcpelauncher-manifest/build-cocoa/mcpelauncher-client/mcpelauncher-client" 2>/dev/null | awk '{print $NF}'
+    grep -rhoE '\{"[A-Za-z_][A-Za-z0-9_]*"' "$SCRIPT_DIR/src/mcpelauncher-manifest/libc-shim/src/" 2>/dev/null | sed 's/[{"]//g'
+    grep -rhoE 'syms\["[^"]+"\]' "$SCRIPT_DIR/src/mcpelauncher-manifest/mcpelauncher-client/src/" 2>/dev/null | sed -E 's/.*"(.*)".*/\1/'
+  } | sort -u > "$t.p"
+  comm -23 "$t.u" "$t.p" > "$out"
+  rm -f "$t.u" "$t.p"
+}
+
+_mcport_rmrf() {
+  # 强删：rm -rf 失败（iCloud .DS_Store 回流等）时 chmod 再来 / rename 再删
+  local t="$1"
+  [ -e "$t" ] || return 0
+  rm -rf "$t" 2>/dev/null || true
+  if [ -e "$t" ]; then chmod -R u+w "$t" 2>/dev/null || true; rm -rf "$t" 2>/dev/null || true; fi
+  if [ -e "$t" ]; then mv "$t" "$t.deleting.$" 2>/dev/null && rm -rf "$t.deleting.$" 2>/dev/null || true; fi
+  [ ! -e "$t" ]
+}
+
 stage_compat() {
   say ""
   say "== [兼容检查] $(L 'libminecraftpe 符号' 'libminecraftpe symbols') =="
-  if ! python3 - "$GAME_DIR" "$SCRIPT_DIR" "$SHORT_VERSION" <<'PYEOF'
-import os, sys, glob, re, subprocess
+  local pe="$GAME_DIR/lib/arm64-v8a/libminecraftpe.so"
+  [ -f "$pe" ] || { say "  (no libminecraftpe.so, skip)"; return 0; }
+  local td; td=$(mktemp -d) || return 0
+  _mcport_compat_missing "$pe" "$td/cur.miss"
+  local nundef nmiss
+  nundef=$(nm -D -u "$pe" 2>/dev/null | awk 'NF>=2' | wc -l | tr -d ' ')
+  nmiss=$(wc -l < "$td/cur.miss" | tr -d ' ')
+  say "  libminecraftpe 未定义: $nundef, 未能匹配到提供者: $nmiss"
 
-game, root, ver = sys.argv[1], sys.argv[2], sys.argv[3]
-pe = os.path.join(game, 'lib', 'arm64-v8a', 'libminecraftpe.so')
-if not os.path.exists(pe):
-    print('  (no libminecraftpe.so, skip)'); sys.exit(0)
+  local cur2 bestver=""
+  cur2=$(printf '%s' "$SHORT_VERSION" | cut -d. -f1-2)
+  local d v
+  for d in "$SCRIPT_DIR"/versions/*/; do
+    [ -d "$d" ] || continue
+    v=$(basename "$d")
+    [ "$v" = "$SHORT_VERSION" ] && continue
+    [ -f "$d/game/lib/arm64-v8a/libminecraftpe.so" ] || continue
+    [ "$(printf '%s' "$v" | cut -d. -f1-2)" = "$cur2" ] || continue
+    if [ "$(printf '%s\n%s\n' "$v" "$SHORT_VERSION" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$SHORT_VERSION" ]; then
+      [ -z "$bestver" ] || bestver=$v
+    fi
+  done
 
-def nm(args):
-    try:
-        r = subprocess.run(['/usr/bin/nm'] + args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        return r.stdout.decode('utf-8', 'ignore').splitlines()
-    except Exception:
-        return []
+  if [ -n "$bestver" ]; then
+    _mcport_compat_missing "$SCRIPT_DIR/versions/$bestver/game/lib/arm64-v8a/libminecraftpe.so" "$td/prev.miss"
+    comm -13 "$td/prev.miss" "$td/cur.miss" > "$td/new.txt"
+    local newc; newc=$(wc -l < "$td/new.txt" | tr -d ' ')
+    say "  与上一版 $bestver 比较 → 新增未满足符号: $newc"
+    sed 's/^/    /' "$td/new.txt" | head -30
+    if [ "$newc" -gt 0 ]; then
+      warn "$(L '若启动报 cannot locate symbol，需补 shim / 更新宿主库' 'missing symbol -> add shim / update host libs')"
+      rm -rf "$td"
+      die "$(L '兼容检查未通过 → 拒绝打包' 'compat check failed — refusing to package')"
+    else
+      ok "$(L '无新增未满足符号' 'no new unmet symbols')"
+    fi
+  else
+    say "  $(L '(无同系列上一版可比较)' '(no previous same-series version to compare)')"
+  fi
+  rm -rf "$td"
+}
 
-def undefs(path):
-    out = set()
-    for l in nm(['-D', '-u', path]):
-        p2 = l.split()
-        if len(p2) >= 2: out.add(p2[-1])
-    return out
+_mcport_smoke_diagnose() {
+  local log="$1"
+  local sig sig_name
+  sig=$(grep -oE 'Signal [0-9]+ received' "$log" | tail -1 | awk '{print $2}')
+  case "$sig" in
+    11) sig_name=SIGSEGV ;; 6) sig_name=SIGABRT ;; 4) sig_name=SIGILL ;;
+    8) sig_name=SIGFPE ;; 5) sig_name=SIGTRAP ;; *) sig_name="${sig:-none}" ;;
+  esac
 
-def defineds(path):
-    out = set()
-    for l in nm(['-D', '--defined-only', path]):
-        p2 = l.split()
-        if len(p2) >= 3: out.add(p2[-1])
-    return out
+  local -a baddrs bnames
+  local line addr rest path
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    addr=${line##* }
+    rest=${line#*notifylldb }
+    path=${rest% $addr}
+    baddrs+=("$((addr))")
+    bnames+=("$(basename "$path")")
+  done < <(grep 'notifylldb' "$log" 2>/dev/null)
 
-def macho_defineds(path):
-    out = set()
-    for l in nm(['-gU', path]):
-        p2 = l.split()
-        if p2: out.add(p2[-1])
-    return out
+  local first="" i a hex b best bestname bestoff
+  local seen="|" mods="" seqs="" seqn=0
+  while IFS= read -r line; do
+    hex=$(printf '%s' "$line" | grep -oE '0x[0-9a-fA-F]{8,}' | head -1)
+    [ -n "$hex" ] || continue
+    a=$((hex))
+    best=-1; bestname=""; bestoff=0
+    for i in "${!baddrs[@]}"; do
+      b=${baddrs[$i]}
+      if [ "$b" -le "$a" ] && [ "$b" -gt "$best" ]; then best=$b; bestname=${bnames[$i]}; bestoff=$((a-b)); fi
+    done
+    [ -n "$bestname" ] || continue
+    case "$bestname" in libc.so|liblog.so) continue ;; esac
+    [ -z "$first" ] && first="$bestname $(printf '0x%x' "$bestoff")"
+    case "$seen" in *"|$bestname|"*) ;; *) seen="$seen$bestname|"; mods="$mods $bestname"; if [ $seqn -lt 6 ]; then seqs="${seqs:+$seqs → }$bestname"; seqn=$((seqn+1)); fi ;; esac
+  done < <(grep '^# ' "$log")
 
-def shim_names():
-    names = set()
-    for f in glob.glob(os.path.join(root, 'src/mcpelauncher-manifest/libc-shim/src/*.cpp')):
-        s = open(f, errors='ignore').read()
-        names |= set(re.findall(r'\{"([A-Za-z_][A-Za-z0-9_]*)"', s))
-    for f in glob.glob(os.path.join(root, 'src/mcpelauncher-manifest/mcpelauncher-client/src/**/*.cpp'), recursive=True):
-        s = open(f, errors='ignore').read()
-        names |= set(re.findall(r'syms\["([^"]+)"\]', s))
-    return names
+  echo '  ---- 自动诊断 ----'
+  echo "  信号: $sig_name"
+  [ -n "$first" ] && echo "  首帧: $first"
+  [ -n "$seqs" ] && echo "  调用链: $seqs"
 
-def missing_for(pefile):
-    u = undefs(pefile)
-    prov = set(shim_names())
-    d = os.path.dirname(pefile)
-    for f in glob.glob(os.path.join(d, '*.so')):
-        if os.path.basename(f) != 'libminecraftpe.so': prov |= defineds(f)
-    mb = os.path.join(root, 'src/mcpelauncher-manifest/mcpelauncher-mac-bin/lib')
-    for f in glob.glob(os.path.join(mb, 'arm64-v8a', '*.so')): prov |= defineds(f)
-    for f in glob.glob(os.path.join(mb, 'native/arm64-v8a', '*.dylib')): prov |= macho_defineds(f)
-    cl = os.path.join(root, 'src/mcpelauncher-manifest/build-cocoa/mcpelauncher-client/mcpelauncher-client')
-    if os.path.exists(cl): prov |= macho_defineds(cl)
-    return u - prov
+  local miss
+  miss=$(grep -oE 'cannot locate symbol "[^"]+" referenced by "[^"]+"' "$log" | head -5)
+  if [ -n "$miss" ]; then
+    echo "$miss" | sed 's/^/  缺符号: /'
+  fi
 
-cur = missing_for(pe)
-print('  libminecraftpe 未定义: %d, 未能匹配到提供者: %d' % (len(undefs(pe)), len(cur)))
+  local heap=""
+  if grep -q 'pointer being freed was not allocated\|POINTER_BEING_FREED_WAS_NOT_ALLOCATED' "$log"; then
+    heap="free() 了不是 malloc 分配的指针（堆错配）"
+  elif grep -q 'double free' "$log"; then heap="double free"
+  elif grep -q 'corruption' "$log"; then heap="堆损坏"
+  fi
+  [ -n "$heap" ] && echo "  关键字: $heap"
 
-new = set()
-prev_file, prev_ver = None, None
-def vkey(v):
-    return [int(x) for x in v.split('.') if x.isdigit()]
-cand = []
-for f in glob.glob(os.path.join(root, 'versions', '*', 'game', 'lib', 'arm64-v8a', 'libminecraftpe.so')):
-    v = f.split(os.sep)[-5]
-    if f == pe: continue
-    if vkey(v) < vkey(ver) and '.'.join(v.split('.')[:2]) == '.'.join(ver.split('.')[:2]): cand.append((vkey(v), v, f))
-if cand:
-    cand.sort()
-    _, prev_ver, prev_file = cand[-1]
-
-if prev_file:
-    pm = missing_for(prev_file)
-    new = cur - pm
-    print('  与上一版 %s 比较 → 新增未满足符号: %d' % (prev_ver, len(new)))
-    for n in sorted(new)[:30]: print('    ' + n)
-    if new: print('  [!] 若启动报 cannot locate symbol，需补 shim / 更新宿主库')
-    else: print('  [ok] 无新增未满足符号')
-else:
-    print('  (无上一版可比较)')
-if new:
-    sys.exit(2)
-PYEOF
-  then
-    die "$(L '兼容检查未通过 → 拒绝打包' 'compat check failed — refusing to package')"
+  if [ -n "$miss" ]; then
+    echo "  → 结论: 缺 shim 符号，需要补 libc-shim/fake_assetmanager"
+  elif [ -n "$heap" ]; then
+    local mm=""
+    for i in $mods; do case "$i" in *MallocRedirect*) mm=$i;; esac; done
+    if [ -z "$mm" ]; then set -- $mods; mm=${2:-${1:-?}}; fi
+    echo "  → 结论: 堆错配 (malloc/free 不匹配) —— 疑似 $mm (mimalloc) 相关"
+  elif [ "$sig" = 11 ] && [ -n "$first" ]; then
+    echo "  → 结论: $first 崩溃"
   fi
 }
 
@@ -697,67 +744,12 @@ stage_smoke() {
     return 0
   fi
   say "$(L '进程已退出 —— 开始分析日志' 'process exited — analyzing log')"
-  python3 - "$SHORT_VERSION" "$SCRIPT_DIR" <<'PYEOF'
-import re, sys, os, bisect
-ver, root = sys.argv[1], sys.argv[2]
-try:
-    log = open('/tmp/mc_app.log', 'r', errors='ignore').read()
-except Exception:
-    print('  (no /tmp/mc_app.log)'); sys.exit(1)
-
-sig = None
-for l in log.splitlines():
-    m = re.search(r'Signal (\d+) received', l)
-    if m: sig = int(m.group(1))
-sig_name = {11:'SIGSEGV',6:'SIGABRT',4:'SIGILL',8:'SIGFPE',5:'SIGTRAP'}.get(sig, str(sig))
-
-bases=[]
-for m in re.finditer(r'notifylldb (.+?) (0x[0-9a-f]+)', log):
-    bases.append((int(m.group(2),16), os.path.basename(m.group(1))))
-bases.sort()
-def modof(a):
-    i=bisect.bisect_right(bases,(a,))-1
-    if i>=0 and a-bases[i][0] < 0x8000000: return bases[i][1], a-bases[i][0]
-    return None
-
-seq=[]; first=None
-for l in log.splitlines():
-    if not l.startswith('# '): continue
-    am=re.search(r'(0x[0-9a-f]{8,})', l)
-    if not am: continue
-    r=modof(int(am.group(1),16))
-    if r and r[0] not in ('libc.so','liblog.so'):
-        if first is None: first=r
-        if r[0] not in seq: seq.append(r[0])
-seq2=[x for x in seq if 'system' not in x.lower()]
-
-miss=re.findall(r'cannot locate symbol "([^"]+)" referenced by "([^"]+)"', log)
-heapmsg=None
-for pat,desc in [('pointer being freed was not allocated','free() 了不是 malloc 分配的指针（堆错配）'),
-                 ('POINTER_BEING_FREED_WAS_NOT_ALLOCATED','free() 了不是 malloc 分配的指针（堆错配）'),
-                 ('double free','double free'), ('corruption','堆损坏')]:
-    if pat in log: heapmsg=desc; break
-
-print('  ---- 自动诊断 ----')
-print('  信号: %s' % sig_name)
-if first: print('  首帧: %s+0x%x' % (first[0], first[1]))
-if seq2: print('  调用链: %s' % ' → '.join(seq2[:6]))
-if miss:
-    for s_,by in miss[:5]: print('  缺符号: %s (被 %s 引用)' % (s_, os.path.basename(by)))
-if heapmsg: print('  关键字: %s' % heapmsg)
-
-if miss:
-    print('  → 结论: 缺 shim 符号，需要补 libc-shim/fake_assetmanager')
-elif heapmsg:
-    mm = next((x for x in seq2 if 'MallocRedirect' in x), seq2[1] if len(seq2)>1 else (seq2[0] if seq2 else '?'))
-    print('  → 结论: 堆错配 (malloc/free 不匹配) —— 疑似 %s (mimalloc) 相关' % mm)
-elif sig==11 and first:
-    print('  → 结论: %s+0x%x 崩溃（%s）' % (first[0], first[1], 'static constructor 阶段' if 'call_constructors' in log else '运行中'))
-PYEOF
+  _mcport_smoke_diagnose /tmp/mc_app.log
   warn "$(L '冒烟测试失败（见上面的自动诊断）' 'smoke test failed (see diagnosis above)')"
-  rm -rf "$app"
+  _mcport_rmrf "$app" || true
   die "$(L '冒烟测试未通过 → 已删除 dist 里的 app（拒绝产出）' 'smoke test failed — app removed, refusing to ship')"
 }
+
 main() {
   parse_args "$@"
   start_log
