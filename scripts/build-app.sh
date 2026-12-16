@@ -21,7 +21,7 @@ cat > "$PLIST" <<EOS
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>Minecraft</string>
   <key>CFBundleDisplayName</key><string>Minecraft $VERSION</string>
-  <key>CFBundleIdentifier</key><string>cn.silentstudio.minecraftbedrock</string>
+  <key>CFBundleIdentifier</key><string>cn.silentstudio.minecraftbedrock.$VERSION</string>
   <key>CFBundleExecutable</key><string>MinecraftBedrock</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
