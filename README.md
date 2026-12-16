@@ -107,8 +107,3 @@ docs/              architecture and build notes
 - ANGLE is BSD-3-Clause.
 
 See [LICENSE-NOTES.md](LICENSE-NOTES.md).
-
-## Contributors
-
-- [Silent-xiaomiao](https://github.com/Silent-xiaomiao) — project lead
-- 搭档（AI 协作）— Cocoa backend, libc-shim port, ANGLE build toolchain

@@ -103,8 +103,3 @@ docs/              架构与构建说明
 - ANGLE 为 BSD-3-Clause。
 
 见 [LICENSE-NOTES.md](LICENSE-NOTES.md)。
-
-## 贡献者
-
-- [Silent-xiaomiao](https://github.com/Silent-xiaomiao) — 项目负责人
-- 搭档（AI 协作）— Cocoa 后端、libc-shim 适配、ANGLE 构建工具链
