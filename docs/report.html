@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft on macOS · 报告问题</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  h1 { font-size: 26px; margin-bottom: 4px; }
+  .sub { color: #888; margin-top: 0; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0; }
+  .tabs a { border: 1px solid #888; border-radius: 999px; padding: 4px 12px; text-decoration: none; color: inherit; }
+  .tabs a.on { background: #0071e3; border-color: #0071e3; color: white; }
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  input, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid #8888; border-radius: 8px; }
+  textarea { min-height: 260px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .go { display: inline-block; margin-top: 16px; background: #0071e3; color: #fff; padding: 8px 16px; border-radius: 8px; text-decoration: none; }
+  .note { color: #888; font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Minecraft on macOS · 报告问题</h1>
+<p class="sub">Report an Issue · 选一个类别（URL 井号后面就是关键词）</p>
+
+<div class="tabs">
+  <a href="#bug" data-k="bug">🐞 Bug 报告</a>
+  <a href="#crash" data-k="crash">💥 崩溃</a>
+  <a href="#feature" data-k="feature">✨ 功能建议</a>
+  <a href="#translation" data-k="translation">🌐 翻译问题</a>
+  <a href="#other" data-k="other">💬 其他</a>
+</div>
+
+<label for="title">标题</label>
+<input id="title" value="">
+<label for="body">正文（可以直接改，下面的链接会同步更新）</label>
+<textarea id="body"></textarea>
+
+<a class="go" id="go" target="_blank" rel="noopener">在 GitHub 上创建 Issue ↗</a>
+<p class="note">需要登录 GitHub 账号才能创建 issue（这个我们暂时没法绕过）。登录后点上面按钮即可，内容会自动填好。</p>
+<p><a href="https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues" target="_blank" rel="noopener">先搜一下已有 issue ↗</a></p>
+
+<script>
+const TPL = {
+  bug: { title: '[Bug] ', body: '### 发生了什么\n\n\n### 复现步骤\n1. \n2. \n3. \n\n### 期望结果\n\n\n### 环境\n- macOS: \n- 芯片: \n- 应用版本: 1.26.66\n- 渲染后端: Metal / OpenGL\n\n### 日志\n（/tmp/mc_app.log 里相关部分）\n' },
+  crash: { title: '[Crash] ', body: '### 崩溃现象\n\n\n### 复现步骤\n1. \n2. \n\n### 环境\n- macOS: \n- 芯片: \n- 应用版本: 1.26.66\n\n### 崩溃日志 / 堆栈\n（把日志贴在下面）\n' },
+  feature: { title: '[Feature] ', body: '### 想要的功能\n\n\n### 为什么需要\n\n\n### 其他说明\n' },
+  translation: { title: '[Translation] ', body: '### 语言\n\n\n### 哪里翻译不对 / 应该怎么翻\n\n\n### 截图（可选）\n' },
+  other: { title: '', body: '\n' }
+};
+function apply() {
+  let k = (location.hash || '').replace('#', '') || 'bug';
+  if (!TPL[k]) k = 'bug';
+  const t = TPL[k];
+  document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.k === k));
+  document.getElementById('title').value = t.title;
+  document.getElementById('body').value = t.body;
+  update();
+}
+function update() {
+  const tt = document.getElementById('title').value;
+  const bb = document.getElementById('body').value;
+  document.getElementById('go').href = 'https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues/new?title=' + encodeURIComponent(tt) + '&body=' + encodeURIComponent(bb);
+}
+document.getElementById('title').addEventListener('input', update);
+document.getElementById('body').addEventListener('input', update);
+window.addEventListener('hashchange', apply);
+apply();
+</script>
+</body>
+</html>
