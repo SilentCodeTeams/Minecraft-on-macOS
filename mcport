@@ -40,7 +40,7 @@ ok()   { printf '%s[ok]%s %s\n' "$C_OK" "$C_RST" "$*"; _tee_log "[ok] $*"; }
 warn() { printf '%s[!]%s  %s\n' "$C_WARN" "$C_RST" "$*"; _tee_log "[!] $*"; }
 die()  { printf '%s[x]%s  %s\n' "$C_ERR" "$C_RST" "$*" >&2; _tee_log "[x] $*"; exit 1; }
 
-OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""; OPT_TELEMETRY="ask"; OPT_FORCE=0
+OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""; OPT_TELEMETRY="ask"; OPT_FORCE=0; OPT_DMG=0
 OS=""; UNAME_S=$(uname -s); UNAME_M=$(uname -m)
 TELEMETRY=0
 
@@ -56,6 +56,7 @@ mcport — Minecraft Bedrock APK → macOS APP
   ./mcport --yes            缺少依赖时用系统包管理器直接安装
   ./mcport --dry-run        只打印将要做的事
   ./mcport --force          忽略已解包/已编译的缓存，强制重来
+  ./mcport --dmg            打包完后顺便出 DMG（dist/Minecraft-on-macOS-<ver>-arm64.dmg）
   ./mcport --jobs N         并行编译数
   ./mcport --lang zh|en     界面语言（默认跟 LANG）
   ./mcport --telemetry yes|no  是否允许上传构建日志（默认会问）
@@ -75,6 +76,7 @@ Usage:
   ./mcport --yes            auto-install missing deps with the system package manager
   ./mcport --dry-run        print what would be done
   ./mcport --force          ignore existing unpack/build cache and redo
+  ./mcport --dmg            also build a DMG (dist/Minecraft-on-macOS-<ver>-arm64.dmg)
   ./mcport --jobs N         parallel build jobs
   ./mcport --lang zh|en     UI language (default follows LANG)
   ./mcport --telemetry yes|no  allow build-log upload (asks otherwise)
@@ -95,6 +97,7 @@ parse_args() {
       --yes|-y) OPT_YES=1 ;;
       --dry-run) OPT_DRYRUN=1 ;;
       --force) OPT_FORCE=1 ;;
+      --dmg) OPT_DMG=1 ;;
       --apk) shift; [ $# -gt 0 ] || die "--apk needs a path"; OPT_APK=$1 ;;
       --apk=*) OPT_APK=${1#--apk=} ;;
       --jobs) shift; [ $# -gt 0 ] || die "--jobs needs a number"; OPT_JOBS=$1 ;;
@@ -552,6 +555,25 @@ stage_verify() {
   say "  $(L '日志' 'Log'): $LOG_FILE"
 }
 
+stage_dmg() {
+  say ""
+  say "== [附加] $(L '打 DMG' 'Build DMG') =="
+  local app="$SCRIPT_DIR/dist/Minecraft Bedrock $SHORT_VERSION.app"
+  local dmg="$SCRIPT_DIR/dist/Minecraft-on-macOS-$SHORT_VERSION-arm64.dmg"
+  if [ "$OPT_DRYRUN" = 1 ]; then
+    say "[dry-run] hdiutil create -format UDZO -> $dmg"
+    return 0
+  fi
+  local stage; stage=$(mktemp -d) || die "mktemp failed"
+  cp -cR "$app" "$stage/" 2>/dev/null || cp -R "$app" "$stage/" || die "copy app to staging failed"
+  ln -s /Applications "$stage/Applications"
+  hdiutil create -volname "Minecraft Bedrock $SHORT_VERSION" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null 2>&1 || {
+    rm -rf "$stage"; die "hdiutil create failed";
+  }
+  rm -rf "$stage"
+  ok "DMG: $dmg ($(du -h "$dmg" | cut -f1))"
+}
+
 main() {
   parse_args "$@"
   start_log
@@ -573,5 +595,6 @@ main() {
   stage_build
   stage_package
   stage_verify
+  if [ "$OPT_DMG" = 1 ]; then stage_dmg; fi
 }
 main "$@"
