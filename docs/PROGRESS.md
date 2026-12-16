@@ -144,3 +144,18 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
    - core.locale bridge 也有 locale
 8. **Mojang 开屏**：启动前几帧是红色比例失调的条纹（MOJANG logo 失真）→ 尚未修
 9. 调试日志目前很多：CFGDBG/STORDBG/INPUTDBG/THPC/...
+
+
+## Round8: 进入世界成功！
+
+- 实验：supportsSizeQuery -> false（main_activity.cpp）→ 存储满横幅绕过；创建世界成功
+- 世界目录: games/com.mojang/minecraftWorlds/GzCom44q-rQ=/ （level.dat, db, levelname.txt...）
+- 加载进度走完后进入游戏: 森林、血量/饥饿条、快捷栏、新手引导 "Look around - Use your mouse to turn"
+- 🎉 游戏可以玩了
+- 遗留:
+  1. 左下角露出一大块 UI texture atlas（vanilla ui.brarchive 整张贴图）→ 视觉 bug
+  2. 语言设置不持久（重启回英文）
+  3. Mojang 开屏红字失真
+  4. 存储 full 的正确修法（现在是 supportsSizeQuery=false 绕过）
+  5. onboarding 状态不持久（重启又出现 Welcome/Get started）
+- 用户把窗口改大到 1728x995（截图1666x960）
