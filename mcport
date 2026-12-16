@@ -749,7 +749,8 @@ if heapmsg: print('  关键字: %s' % heapmsg)
 if miss:
     print('  → 结论: 缺 shim 符号，需要补 libc-shim/fake_assetmanager')
 elif heapmsg:
-    print('  → 结论: 堆错配 (malloc/free 不匹配) —— 疑似 %s (mimalloc) 相关' % (seq2[1] if len(seq2)>1 else (seq2[0] if seq2 else '?')))
+    mm = next((x for x in seq2 if 'MallocRedirect' in x), seq2[1] if len(seq2)>1 else (seq2[0] if seq2 else '?'))
+    print('  → 结论: 堆错配 (malloc/free 不匹配) —— 疑似 %s (mimalloc) 相关' % mm)
 elif sig==11 and first:
     print('  → 结论: %s+0x%x 崩溃（%s）' % (first[0], first[1], 'static constructor 阶段' if 'call_constructors' in log else '运行中'))
 PYEOF
