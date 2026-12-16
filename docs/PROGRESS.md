@@ -62,3 +62,17 @@
 → 主线程是在一个「spin wait 等某条件」的循环里 —— 不是死锁，等的东西没来。
 相关调用链（未符号化）：
 0x12272cca0 → 0x122ce3f9c → 0x12412fbdc → 0x1241311a0 → 0x1241381bc → 0x125c45790 → 0x12510ea78 → 0x125059ea8 → 0x123dd6e88 → 0x12437dd80 → 0x123dd0290 → cthread_yield
+
+
+## 自旋链符号化（最近导出符号）
+
+- 0x7b6ebdc → V8 compiler MemoryOptimizer 附近
+- 0x7815e88 → v8::internal::Runtime_HasFastProperties 附近
+- 0x780f290 → v8::internal::Runtime_SetAllocationTimeout 附近
+- 其余在 V8 / 游戏大量无名区间（仅导出表，无内部符号）
+
+→ 主线程的 cthread_yield 自旋发生在 **V8（Gameface JS 引擎）相关代码**里；
+  一批未命名 worker 线程（6707089..6707103 等 ~15 个）全在 shim::pthread_cond_wait —— **空闲**
+  若主线程在等某个 V8 编译/任务 job，这些 worker 没有活干 → 任务没被排上或等的东西不是任务。
+
+Gameface Layout 线程 278/341 在 cvwait（空闲）。
