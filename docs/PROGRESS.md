@@ -262,3 +262,17 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
   - 即：fbo65=屏幕(该区黑), fbo67=屏幕(该区 atlas)
   - 说明「atlas 的绘制也许是在 1024x512 的那份渲染里特有的」
 - 撤掉 override 恢复原样
+
+
+## Round18: 自动 dump 首次 1024x512 帧 + fbo 纹理 dump
+
+- 修了 skip 的 bug：traceDrawElements 的 dump 在 skip 之前（导致看不到），且 skip 无日志 → 挪前并加 SKIPDBG (DE) 日志
+  → 确认 skip 是真的有效的（对 fbo1230 的 79 个候选 tex 逐个 skip，SKIPDBG 到 20 上限，edge 5724 无变化 → 79 个都不是 atlas）
+- 从 #4800 开始的后半段 render: 先画 fbo0 世界 (tex3 地形 drawElements count 千) + fbo1201 的 222 个 quad (prog108 count6, 1024x512)
+  - 世界内 dump 发现: 游戏自己会用 tex72 (1024x512 层) 画进 fbo0 (prog262 count36) → 这一层是合法中间层
+  - 没有 glBlitFramebuffer/glBlitNamedFramebuffer/glCopyImageSubData/glCopyTexSubImage2D 调用
+- 在第一次 1024x512 viewport 出现时自动 dump (/tmp/mc_dumpframe) → 第一帧 fbo1201 有 222 个 dA (prog108)
+- 新增 /tmp/mc_dumptex：glReadPixels 整个 fbo1201 → /tmp/fbo_dump.raw + txt → PNG 转出
+  - 加载阶段 dump: 83% 黑 + 底部一条 (过渡帧?)
+  - 世界内 dump: 3252 色, 边缘密度图里上下有画面/中间黑... 没看出 atlas 的矩形（可疑, 待再确认）
+- 用户观察: 进度可能 1/3 或 60-70% 时出现 atlas（时机不固定）, 60-70 卡住→不走进度条直接进游戏
