@@ -343,6 +343,7 @@ static NSAttributedString* mceLinkTitle(NSString* str) {
 - (void)showAbout:(id)sender;
 - (void)showPrivacy:(id)sender;
 - (void)showSettings:(id)sender;
+- (void)promptStatsIfNeeded;
 - (void)openGitHub:(id)sender;
 @end
 
@@ -558,6 +559,19 @@ Updates to this policy will be posted in the project repository (github.com/Sile
 - (void)openEULA:(id)sender {
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://www.minecraft.net/eula"]];
 }
+static void mceStatsSaveConsent(BOOL enabled) {
+    NSDictionary* st;
+    if (enabled) {
+        st = @{ @"enabled": @YES,
+                @"consentAt": [[NSISO8601DateFormatter new] stringFromDate:[NSDate date]],
+                @"installId": [[NSUUID UUID] UUIDString] };
+    } else {
+        st = @{ @"enabled": @NO,
+                @"decidedAt": [[NSISO8601DateFormatter new] stringFromDate:[NSDate date]] };
+    }
+    mceUsageStatsSave(st);
+}
+
 static int g_mcePrivacyRegion = 0;   // 0=unknown, 1=CN, 2=INTL
 
 static BOOL mcePrivacyLocaleGuessCN(void) {
@@ -725,6 +739,20 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
         [done setInformativeText:@"已停止统计，关闭前数据可联系邮箱删除：SilentStudio@Feedback.email.cn"];
         [done addButtonWithTitle:@"好"];
         [done runModal];
+    }
+}
+
+- (void)promptStatsIfNeeded {
+    if ([[NSFileManager defaultManager] fileExistsAtPath:mceUsageStatsPath()]) return;
+    NSAlert* alert = [[NSAlert alloc] init];
+    [alert setMessageText:@"使用统计"];
+    [alert setInformativeText:@"开启使用统计即表示您确认：您已年满 14 周岁，或已获得父母/监护人的同意。我们仅发送随机安装标识符、在线状态、累计使用时长和版本号，不会读取您的微软账号、存档或游戏内容。"];
+    [alert addButtonWithTitle:@"确认开启"];
+    [alert addButtonWithTitle:@"取消"];
+    if ([alert runModal] == NSAlertFirstButtonReturn) {
+        mceStatsSaveConsent(YES);
+    } else {
+        mceStatsSaveConsent(NO);
     }
 }
 
@@ -1226,6 +1254,13 @@ void CocoaGameWindow::show() {
     }
     shown = true;
     onWindowSizeChanged(width, height);
+    {
+        static bool startupPromptShown = false;
+        if (!startupPromptShown) {
+            startupPromptShown = true;
+            if (g_mceMenuHandler) [g_mceMenuHandler promptStatsIfNeeded];
+        }
+    }
 }
 
 void CocoaGameWindow::close() {
