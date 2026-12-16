@@ -339,11 +339,46 @@ static NSAttributedString* mceLinkTitle(NSString* str) {
     return a;
 }
 
+@interface MCESettingsSidebarDS : NSObject <NSTableViewDataSource, NSTableViewDelegate>
+@property (nonatomic, copy) NSArray* titles;
+@property (nonatomic, copy) NSArray* symbols;
+@property (nonatomic, copy) void (^onSelect)(NSInteger row);
+@end
+
+@implementation MCESettingsSidebarDS
+- (NSInteger)numberOfRowsInTableView:(NSTableView*)tv { return (NSInteger)self.titles.count; }
+- (NSView*)tableView:(NSTableView*)tv viewForTableColumn:(NSTableColumn*)col row:(NSInteger)row {
+    NSTableCellView* cell = [tv makeViewWithIdentifier:@"MCESideCell" owner:self];
+    if (!cell) {
+        cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 160, 28)];
+        [cell setIdentifier:@"MCESideCell"];
+        NSImageView* iv = [[NSImageView alloc] initWithFrame:NSMakeRect(2, 4, 18, 18)];
+        [iv setImageScaling:NSImageScaleProportionallyDown];
+        [cell addSubview:iv];
+        [cell setImageView:iv];
+        NSTextField* tf = [NSTextField labelWithString:@""];
+        [tf setFrame:NSMakeRect(26, 3, 120, 20)];
+        [tf setFont:[NSFont systemFontOfSize:13]];
+        [tf setLineBreakMode:NSLineBreakByTruncatingTail];
+        [cell addSubview:tf];
+        [cell setTextField:tf];
+    }
+    cell.textField.stringValue = (row < (NSInteger)self.titles.count) ? self.titles[row] : @"";
+    cell.imageView.image = (row < (NSInteger)self.symbols.count) ? [NSImage imageWithSystemSymbolName:self.symbols[row] accessibilityDescription:nil] : nil;
+    return cell;
+}
+- (void)tableViewSelectionDidChange:(NSNotification*)note {
+    NSTableView* tv = (NSTableView*)note.object;
+    if (self.onSelect) self.onSelect(tv.selectedRow);
+}
+@end
+
 @interface MCEAppMenuHandler : NSObject
 - (void)showAbout:(id)sender;
 - (void)showPrivacy:(id)sender;
 - (void)showSettings:(id)sender;
 - (void)promptStatsIfNeeded;
+- (void)selectSettingsPageByIndex:(NSInteger)sel;
 - (void)openGitHub:(id)sender;
 @end
 
@@ -999,26 +1034,18 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
 }
 
 static NSView* g_mceSettingsHolder = nil;
-static NSArray* g_mceSettingsTabButtons = nil;
-static NSView* g_mceSettingsSelectPill = nil;
+static id g_mceSettingsSidebarDS = nil;
 
-- (void)selectSettingsPage:(id)sender {
-    NSInteger sel = [[(NSButton*)sender identifier] integerValue];
+- (void)selectSettingsPageByIndex:(NSInteger)sel {
     NSView* holder = g_mceSettingsHolder;
     if (!holder) return;
     NSArray* panes = holder.subviews;
     for (NSUInteger k = 0; k < panes.count; k++)
         [(NSView*)panes[k] setHidden:((NSInteger)k != sel)];
-    for (NSUInteger k = 0; k < g_mceSettingsTabButtons.count; k++) {
-        NSButton* b = (NSButton*)g_mceSettingsTabButtons[k];
-        BOOL on = ((NSInteger)k == sel);
-        [b setContentTintColor:(on ? [NSColor whiteColor] : [NSColor labelColor])];
-        [b setNeedsDisplay:YES];
-    }
-    if (g_mceSettingsSelectPill && sel >= 0 && sel < (NSInteger)g_mceSettingsTabButtons.count) {
-        NSButton* b = (NSButton*)g_mceSettingsTabButtons[sel];
-        g_mceSettingsSelectPill.frame = b.frame;
-    }
+}
+
+- (void)selectSettingsPage:(id)sender {
+    [self selectSettingsPageByIndex:[[(NSButton*)sender identifier] integerValue]];
 }
 
 - (void)openDataFolder:(id)sender {
@@ -1068,30 +1095,34 @@ static NSView* g_mceSettingsSelectPill = nil;
 
     NSArray* tabTitles = @[mceL("tab_general"), mceL("tab_data"), mceL("tab_about")];
     NSArray* tabSymbols = @[@"gearshape", @"folder", @"info.circle"];
-    NSMutableArray* tabBtns = [NSMutableArray array];
-    for (int k = 0; k < 3; k++) {
-        NSButton* b = [NSButton buttonWithTitle:tabTitles[k] target:self action:@selector(selectSettingsPage:)];
-        [b setBordered:NO];
-        [b setIdentifier:[NSString stringWithFormat:@"%d", k]];
-        [b setImage:[NSImage imageWithSystemSymbolName:tabSymbols[k] accessibilityDescription:nil]];
-        [b setImagePosition:NSImageLeft];
-        [b setAlignment:NSTextAlignmentLeft];
-        [b setFont:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium]];
-        [b setContentTintColor:[NSColor labelColor]];
-        [b setFrame:NSMakeRect(10, 470 - 116 - k * 36, 140, 30)];
-        [b setWantsLayer:YES];
-        [b.layer setCornerRadius:6];
-        [sidebar addSubview:b];
-        [tabBtns addObject:b];
-    }
-    g_mceSettingsTabButtons = [tabBtns copy];
 
-    NSView* pill = [[NSView alloc] initWithFrame:NSMakeRect(10, 470 - 116, 140, 30)];
-    [pill setWantsLayer:YES];
-    [pill.layer setCornerRadius:6];
-    [pill.layer setBackgroundColor:[[NSColor controlAccentColor] CGColor]];
-    [sidebar addSubview:pill positioned:NSWindowBelow relativeTo:tabBtns[0]];
-    g_mceSettingsSelectPill = pill;
+    MCESettingsSidebarDS* ds = [[MCESettingsSidebarDS alloc] init];
+    ds.titles = tabTitles;
+    ds.symbols = tabSymbols;
+    ds.onSelect = ^(NSInteger row) { [self selectSettingsPageByIndex:row]; };
+    g_mceSettingsSidebarDS = ds;
+
+    NSTableView* tv = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 178, 366)];
+    NSTableColumn* tc = [[NSTableColumn alloc] initWithIdentifier:@"main"];
+    [tc setResizingMask:NSTableColumnAutoresizingMask];
+    [tc setWidth:170];
+    [tv addTableColumn:tc];
+    [tv setHeaderView:nil];
+    [tv setBackgroundColor:[NSColor clearColor]];
+    [tv setRowHeight:28];
+    [tv setIntercellSpacing:NSMakeSize(0, 2)];
+    if (@available(macOS 11.0, *)) [tv setStyle:NSTableViewStyleSourceList];
+    [tv setSelectionHighlightStyle:NSTableViewSelectionHighlightStyleSourceList];
+    [tv setDataSource:ds];
+    [tv setDelegate:ds];
+    [tv setFocusRingType:NSFocusRingTypeNone];
+
+    NSScrollView* sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 178, 366)];
+    [sv setDrawsBackground:NO];
+    [sv setBorderType:NSNoBorder];
+    [sv setHasVerticalScroller:NO];
+    [sv setDocumentView:tv];
+    [sidebar addSubview:sv];
 
     NSBox* vline = [[NSBox alloc] initWithFrame:NSMakeRect(178, 0, 1, 470)];
     [vline setBoxType:NSBoxSeparator];
@@ -1241,7 +1272,7 @@ static NSView* g_mceSettingsSelectPill = nil;
     [pData setHidden:YES];
     [pAbout setHidden:YES];
 
-    if (tabBtns.count) [self selectSettingsPage:tabBtns[0]];
+    if (tv.numberOfRows > 0) [tv selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
     [w makeKeyAndOrderFront:nil];
 }
 
