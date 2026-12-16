@@ -17,3 +17,9 @@
 
 - manifest 里的 `resources` 指向 `resource/<版本号>/`
 - `version/index.json` 的 `versions[]` 列出全部历史支持版本
+
+## 版本索引 index/versions.yaml
+
+- 应用「检查更新」只读 `index/versions.yaml`（全部版本），不再扫 `version/` 目录
+- 字段：`latest`、`versions[] { version, release_date, channel, manifest, changelog, download, sha256 }`
+- 隐私政策版本：`docs/privacy-version.json`（app 启动时比对，发现变更弹出 PKG 式同意窗口）

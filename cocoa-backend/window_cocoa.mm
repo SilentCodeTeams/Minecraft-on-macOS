@@ -1007,6 +1007,85 @@ static BOOL mcePrivacyLocaleGuessCN(void) {
     return NO;
 }
 
+static const char* kMCEPrivacyPolicyVersion = "2026-12-16";
+static NSString* g_mcePendingPolicyVersion = nil;
+
+- (void)checkPrivacyPolicyUpdate {
+    NSUserDefaults* d = [NSUserDefaults standardUserDefaults];
+    NSString* seen = [d stringForKey:@"MCESeenPrivacyVersion"];
+    NSURL* url = [NSURL URLWithString:@"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/docs/privacy-version.json"];
+    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:url];
+    [req setTimeoutInterval:10];
+    [req setValue:@"Minecraft-on-macOS" forHTTPHeaderField:@"User-Agent"];
+    NSURLSessionDataTask* t = [[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
+        if (err || !data) return;
+        id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![obj isKindOfClass:[NSDictionary class]]) return;
+        id vv = ((NSDictionary*)obj)[@"version"];
+        if (![vv isKindOfClass:[NSString class]]) return;
+        NSString* v = (NSString*)vv;
+        if ([v isEqualToString:[NSString stringWithUTF8String:kMCEPrivacyPolicyVersion]]) return;
+        if (seen && [seen isEqualToString:v]) return;
+        dispatch_async(dispatch_get_main_queue(), ^{ [self showPolicyUpdateConsent:v]; });
+    }];
+    [t resume];
+}
+
+- (void)showPolicyUpdateConsent:(NSString*)newVer {
+    g_mcePendingPolicyVersion = [newVer copy];
+    BOOL cn = [[NSString stringWithUTF8String:mceLangCode()] hasPrefix:@"zh"];
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 560, 560)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                backing:NSBackingStoreBuffered
+                                                  defer:NO];
+    [w setTitle:(cn ? @"隐私政策更新" : @"Privacy Policy Update")];
+    [w setReleasedWhenClosed:NO];
+    [w center];
+
+    NSTextField* h = [NSTextField labelWithString:(cn ? @"隐私政策已更新" : @"Privacy Policy Updated")];
+    [h setFont:[NSFont systemFontOfSize:18 weight:NSFontWeightSemibold]];
+    [h setFrame:NSMakeRect(24, 500, 500, 28)];
+    [[w contentView] addSubview:h];
+    NSTextField* sub = [NSTextField labelWithString:(cn ? @"在继续使用前，请阅读更新后的隐私政策。" : @"Please review the updated privacy policy before continuing.")];
+    [sub setFont:[NSFont systemFontOfSize:12]];
+    [sub setTextColor:[NSColor secondaryLabelColor]];
+    [sub setFrame:NSMakeRect(24, 474, 500, 18)];
+    [[w contentView] addSubview:sub];
+
+    NSScrollView* sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(24, 70, 512, 390)];
+    [sv setHasVerticalScroller:YES];
+    [sv setDrawsBackground:YES];
+    NSTextView* tv = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 512, 390)];
+    [tv setEditable:NO];
+    [tv setSelectable:YES];
+    [tv setFont:[NSFont systemFontOfSize:12]];
+    [tv setString:[NSString stringWithUTF8String:(cn ? kMCEPrivacyTextCN : kMCEPrivacyTextIntl)]];
+    [[w contentView] addSubview:sv];
+    [sv setDocumentView:tv];
+
+    NSButton* decline = [NSButton buttonWithTitle:(cn ? @"不同意" : @"Decline") target:self action:@selector(policyUpdateDecline:)];
+    [decline setFrame:NSMakeRect(318, 20, 110, 30)];
+    [[w contentView] addSubview:decline];
+    NSButton* agree = [NSButton buttonWithTitle:(cn ? @"同意" : @"Agree") target:self action:@selector(policyUpdateAgree:)];
+    [agree setFrame:NSMakeRect(436, 20, 100, 30)];
+    [agree setKeyEquivalent:@"\r"];
+    [[w contentView] addSubview:agree];
+
+    [w makeKeyAndOrderFront:nil];
+}
+
+- (void)policyUpdateAgree:(id)sender {
+    if (g_mcePendingPolicyVersion) {
+        [[NSUserDefaults standardUserDefaults] setObject:g_mcePendingPolicyVersion forKey:@"MCESeenPrivacyVersion"];
+        [[NSUserDefaults standardUserDefaults] synchronize];
+    }
+    [(NSWindow*)[(NSButton*)sender window] orderOut:nil];
+}
+
+- (void)policyUpdateDecline:(id)sender {
+    [(NSWindow*)[(NSButton*)sender window] orderOut:nil];
+}
+
 static void mceResolveRegion(void (^cb)(int region)) {
     fprintf(stderr, "REGDBG: mceResolveRegion called, cached=%d\n", g_mcePrivacyRegion);
     const char* force = getenv("MCPE_PRIVACY_REGION");
@@ -1128,30 +1207,30 @@ static BOOL g_mceLicCN = YES;
     [back setImage:[NSImage imageWithSystemSymbolName:@"chevron.left" accessibilityDescription:nil]];
     [back setImagePosition:NSImageLeft];
     [back setFont:[NSFont systemFontOfSize:13]];
-    [back setFrame:NSMakeRect(24, 464, 120, 28)];
+    [back setFrame:NSMakeRect(24, 434, 120, 28)];
     [d addSubview:back];
 
     NSTextField* dn = [NSTextField labelWithString:e[@"name"]];
     [dn setFont:[NSFont systemFontOfSize:22 weight:NSFontWeightBold]];
-    [dn setFrame:NSMakeRect(24, 400, 500, 30)];
+    [dn setFrame:NSMakeRect(24, 370, 500, 30)];
     [d addSubview:dn];
 
     NSTextField* dl = [NSTextField labelWithString:[NSString stringWithFormat:(g_mceLicCN ? @"许可证：%@  ·  链接见下" : @"License: %@  ·  link below"), e[@"lic"]]];
     [dl setFont:[NSFont systemFontOfSize:12]];
     [dl setTextColor:[NSColor secondaryLabelColor]];
-    [dl setFrame:NSMakeRect(24, 372, 500, 18)];
+    [dl setFrame:NSMakeRect(24, 342, 500, 18)];
     [d addSubview:dl];
 
     NSTextField* dt = [NSTextField wrappingLabelWithString:e[@"detail"]];
     [dt setFont:[NSFont systemFontOfSize:13]];
-    [dt setFrame:NSMakeRect(24, 220, 512, 130)];
+    [dt setFrame:NSMakeRect(24, 190, 512, 130)];
     [d addSubview:dt];
 
     NSButton* lu = [NSButton buttonWithTitle:e[@"link"] target:self action:@selector(openLicenseURL:)];
     [lu setBordered:NO];
     [lu setAttributedTitle:mceLinkTitle(e[@"link"])];
     [lu setAlignment:NSTextAlignmentLeft];
-    [lu setFrame:NSMakeRect(24, 150, 512, 24)];
+    [lu setFrame:NSMakeRect(24, 120, 512, 24)];
     [lu setIdentifier:e[@"url"]];
     [d addSubview:lu];
 
@@ -1160,7 +1239,7 @@ static BOOL g_mceLicCN = YES;
     [notes setBordered:NO];
     [notes setAttributedTitle:mceLinkTitle((g_mceLicCN ? @"查看完整许可文本（LICENSE-NOTES.md）" : @"Read the full license notes (LICENSE-NOTES.md)"))];
     [notes setAlignment:NSTextAlignmentLeft];
-    [notes setFrame:NSMakeRect(24, 110, 512, 24)];
+    [notes setFrame:NSMakeRect(24, 80, 512, 24)];
     [d addSubview:notes];
 
     NSView* root = [[g_mceLicWindow contentView] superview] ? [g_mceLicWindow contentView] : [g_mceLicWindow contentView];
@@ -1200,10 +1279,13 @@ static BOOL g_mceLicCN = YES;
     g_mceLicEntries = mceLicenseEntries(isCN);
 
     NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 560, 520)
-                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView)
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
     [w setTitle:(isCN ? @"开源许可与致谢" : @"Open Source Licenses & Credits")];
+    [w setTitleVisibility:NSWindowTitleHidden];
+    [w setTitlebarAppearsTransparent:YES];
+    [w setMovableByWindowBackground:YES];
     [w setReleasedWhenClosed:NO];
     [w center];
 
@@ -1221,48 +1303,51 @@ static BOOL g_mceLicCN = YES;
 
     NSTextField* h = [NSTextField labelWithString:(isCN ? @"开源许可与致谢" : @"Open Source Licenses & Credits")];
     [h setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
-    [h setFrame:NSMakeRect(24, 464, 500, 32)];
+    [h setFrame:NSMakeRect(24, 434, 500, 32)];
     [list addSubview:h];
 
     NSTextField* sub = [NSTextField labelWithString:(isCN ? @"Minecraft on macOS 使用的开源组件与致谢" : @"Open-source components and credits used by Minecraft on macOS")];
     [sub setFont:[NSFont systemFontOfSize:12]];
     [sub setTextColor:[NSColor secondaryLabelColor]];
-    [sub setFrame:NSMakeRect(24, 440, 500, 18)];
+    [sub setFrame:NSMakeRect(24, 410, 500, 18)];
     [list addSubview:sub];
 
     for (NSUInteger k = 0; k < g_mceLicEntries.count; k++) {
         NSDictionary* e = g_mceLicEntries[k];
-        NSBox* card = [[NSBox alloc] initWithFrame:NSMakeRect(24, 420 - 58 - (CGFloat)k * 66, 512, 58)];
-        [card setBoxType:NSBoxCustom]; [card setBorderType:NSNoBorder]; [card setCornerRadius:10];
-        [card setFillColor:[NSColor controlBackgroundColor]]; [card setTitlePosition:NSNoTitle];
-        [list addSubview:card];
+        CGFloat ry = 396 - 62 - (CGFloat)k * 62;
 
         NSTextField* nm = [NSTextField labelWithString:e[@"name"]];
-        [nm setFont:[NSFont systemFontOfSize:14 weight:NSFontWeightSemibold]];
-        [nm setFrame:NSMakeRect(14, 26, 400, 22)];
-        [card addSubview:nm];
+        [nm setFont:[NSFont systemFontOfSize:15 weight:NSFontWeightSemibold]];
+        [nm setFrame:NSMakeRect(30, ry + 30, 400, 22)];
+        [list addSubview:nm];
         NSTextField* lk = [NSTextField labelWithString:e[@"link"]];
         [lk setFont:[NSFont systemFontOfSize:11]];
         [lk setTextColor:[NSColor linkColor]];
-        [lk setFrame:NSMakeRect(14, 6, 440, 18)];
-        [card addSubview:lk];
+        [lk setFrame:NSMakeRect(30, ry + 8, 440, 18)];
+        [list addSubview:lk];
 
-        NSImageView* ch = [[NSImageView alloc] initWithFrame:NSMakeRect(478, 21, 16, 16)];
+        NSImageView* ch = [[NSImageView alloc] initWithFrame:NSMakeRect(520, ry + 23, 16, 16)];
         [ch setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
         [ch setContentTintColor:[NSColor tertiaryLabelColor]];
-        [card addSubview:ch];
+        [list addSubview:ch];
 
         NSButton* hit = [NSButton buttonWithTitle:@"" target:self action:@selector(showLicenseDetail:)];
         [hit setBordered:NO];
         [hit setIdentifier:[NSString stringWithFormat:@"%lu", (unsigned long)k]];
-        [hit setFrame:NSMakeRect(0, 0, 512, 58)];
-        [card addSubview:hit];
+        [hit setFrame:NSMakeRect(0, ry, 560, 58)];
+        [list addSubview:hit];
+
+        if (k + 1 < g_mceLicEntries.count) {
+            NSBox* sep = [[NSBox alloc] initWithFrame:NSMakeRect(24, ry - 2, 512, 1)];
+            [sep setBoxType:NSBoxSeparator];
+            [list addSubview:sep];
+        }
     }
 
     NSTextField* foot = [NSTextField labelWithString:(isCN ? @"完整许可文本见仓库中的 LICENSE-NOTES.md" : @"Full license texts are in LICENSE-NOTES.md in the repository")];
     [foot setFont:[NSFont systemFontOfSize:11]];
     [foot setTextColor:[NSColor tertiaryLabelColor]];
-    [foot setFrame:NSMakeRect(24, 40, 500, 18)];
+    [foot setFrame:NSMakeRect(24, 36, 500, 18)];
     [list addSubview:foot];
 
     [w makeKeyAndOrderFront:nil];
@@ -1270,6 +1355,247 @@ static BOOL g_mceLicCN = YES;
 
 - (void)openLicenseNotes:(id)sender {
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/LICENSE-NOTES.md"]];
+}
+
+static NSComparisonResult mceCompareVersion(NSString* a, NSString* b) {
+    NSArray* pa = [a componentsSeparatedByString:@"."];
+    NSArray* pb = [b componentsSeparatedByString:@"."];
+    NSUInteger n = MAX(pa.count, pb.count);
+    for (NSUInteger i = 0; i < n; i++) {
+        NSInteger va = i < pa.count ? [pa[i] integerValue] : 0;
+        NSInteger vb = i < pb.count ? [pb[i] integerValue] : 0;
+        if (va < vb) return NSOrderedAscending;
+        if (va > vb) return NSOrderedDescending;
+    }
+    return NSOrderedSame;
+}
+
+static NSArray* mceParseVersionsYAML(NSString* text) {
+    NSMutableArray* out = [NSMutableArray array];
+    NSArray* lines = [text componentsSeparatedByString:@"\n"];
+    NSMutableDictionary* cur = nil;
+    BOOL inVersions = NO;
+    for (NSString* raw in lines) {
+        NSString* line = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (line.length == 0 || [line hasPrefix:@"#"]) continue;
+        if ([line hasPrefix:@"versions:"]) { inVersions = YES; continue; }
+        if (!inVersions) continue;
+        if ([line hasPrefix:@"- "]) {
+            cur = [NSMutableDictionary dictionary];
+            [out addObject:cur];
+            line = [line substringFromIndex:2];
+        }
+        if (!cur) continue;
+        NSRange c = [line rangeOfString:@":"];
+        if (c.location == NSNotFound) continue;
+        NSString* k = [[line substringToIndex:c.location] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        NSString* v = [[line substringFromIndex:c.location + 1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if (v.length >= 2 && [v hasPrefix:@"\""] && [v hasSuffix:@"\""])
+            v = [v substringWithRange:NSMakeRange(1, v.length - 2)];
+        if (k.length) cur[k] = v;
+    }
+    return out;
+}
+
+- (void)checkForUpdates:(id)sender {
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 380, 130)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                backing:NSBackingStoreBuffered defer:NO];
+    [w setTitle:@"检查更新"];
+    [w setReleasedWhenClosed:NO];
+    [w center];
+    NSProgressIndicator* sp = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(24, 76, 24, 24)];
+    [sp setStyle:NSProgressIndicatorStyleSpinning];
+    [sp setControlSize:NSControlSizeSmall];
+    [sp setIndeterminate:YES];
+    [sp startAnimation:nil];
+    [[w contentView] addSubview:sp];
+    NSTextField* lbl = [NSTextField labelWithString:@"正在检查更新…"];
+    [lbl setFont:[NSFont systemFontOfSize:13]];
+    [lbl setFrame:NSMakeRect(56, 78, 300, 20)];
+    [[w contentView] addSubview:lbl];
+    [w makeKeyAndOrderFront:nil];
+
+    NSURL* url = [NSURL URLWithString:@"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/index/versions.yaml"];
+    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:url];
+    [req setTimeoutInterval:15];
+    [req setValue:@"Minecraft-on-macOS" forHTTPHeaderField:@"User-Agent"];
+    NSURLSessionDataTask* task = [[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
+        NSString* em = nil;
+        NSArray* vs = nil;
+        if (err) em = [err localizedDescription];
+        else if (data) {
+            NSString* text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+            vs = mceParseVersionsYAML(text);
+            if (!vs.count) em = @"版本索引为空，或解析失败";
+        } else em = @"无响应";
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [w orderOut:nil];
+            [self updateCheckResult:vs error:em];
+        });
+    }];
+    [task resume];
+}
+
+- (void)updateCheckResult:(NSArray*)vs error:(NSString*)err {
+    NSAlert* a = [[NSAlert alloc] init];
+    if (err.length) {
+        [a setMessageText:@"检查更新失败"];
+        [a setInformativeText:err];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+    NSString* cur = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (!cur) cur = @"0";
+    NSDictionary* best = nil;
+    for (NSDictionary* v in vs) {
+        if (!v[@"version"]) continue;
+        if (!best || mceCompareVersion(v[@"version"], best[@"version"]) == NSOrderedDescending) best = v;
+    }
+    if (!best) {
+        [a setMessageText:@"没有可用的版本信息"];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+    if (mceCompareVersion(best[@"version"], cur) != NSOrderedDescending) {
+        [a setMessageText:@"已是最新版本"];
+        [a setInformativeText:[NSString stringWithFormat:@"当前版本 %@。", cur]];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+    [a setMessageText:[NSString stringWithFormat:@"发现新版本 %@", best[@"version"]]];
+    [a setInformativeText:[NSString stringWithFormat:@"当前版本 %@。是否下载并更新？", cur]];
+    [a addButtonWithTitle:@"下载并更新"];
+    [a addButtonWithTitle:@"取消"];
+    if ([a runModal] == NSAlertFirstButtonReturn) [self startUpdateDownload:best];
+}
+
+- (void)startUpdateDownload:(NSDictionary*)info {
+    NSString* urlStr = info[@"download"];
+    if (![urlStr isKindOfClass:[NSString class]] || urlStr.length == 0) {
+        NSAlert* a = [[NSAlert alloc] init];
+        [a setMessageText:@"该版本没有提供下载地址"];
+        [a setInformativeText:@"请稍后重试，或前往项目仓库查看。"];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 380, 130)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                backing:NSBackingStoreBuffered defer:NO];
+    [w setTitle:@"正在下载更新"];
+    [w setReleasedWhenClosed:NO];
+    [w center];
+    NSProgressIndicator* sp = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(24, 76, 24, 24)];
+    [sp setStyle:NSProgressIndicatorStyleSpinning];
+    [sp setControlSize:NSControlSizeSmall];
+    [sp setIndeterminate:YES];
+    [sp startAnimation:nil];
+    [[w contentView] addSubview:sp];
+    NSTextField* lbl = [NSTextField labelWithString:@"正在下载更新…"];
+    [lbl setFont:[NSFont systemFontOfSize:13]];
+    [lbl setFrame:NSMakeRect(56, 78, 300, 20)];
+    [[w contentView] addSubview:lbl];
+    [w makeKeyAndOrderFront:nil];
+
+    NSURLSessionDownloadTask* t = [[NSURLSession sharedSession] downloadTaskWithURL:[NSURL URLWithString:urlStr] completionHandler:^(NSURL* loc, NSURLResponse* resp, NSError* err) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [w orderOut:nil];
+            if (err || !loc) {
+                NSAlert* a = [[NSAlert alloc] init];
+                [a setMessageText:@"下载失败"];
+                [a setInformativeText:err ? [err localizedDescription] : @"未知错误"];
+                [a addButtonWithTitle:@"好"];
+                [a runModal];
+                return;
+            }
+            NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches/MinecraftonmacOS/updates"];
+            [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+            NSString* name = [urlStr lastPathComponent];
+            if (!name.length) name = @"update.dmg";
+            NSString* dest = [dir stringByAppendingPathComponent:name];
+            [[NSFileManager defaultManager] removeItemAtPath:dest error:nil];
+            NSError* mvErr = nil;
+            if (![[NSFileManager defaultManager] moveItemAtURL:loc toURL:[NSURL fileURLWithPath:dest] error:&mvErr]) {
+                NSAlert* a = [[NSAlert alloc] init];
+                [a setMessageText:@"保存更新失败"];
+                [a setInformativeText:mvErr ? [mvErr localizedDescription] : @""];
+                [a addButtonWithTitle:@"好"];
+                [a runModal];
+                return;
+            }
+            [self installUpdateFile:dest info:info];
+        });
+    }];
+    [t resume];
+}
+
+static NSString* mceShQuote(NSString* s) {
+    return [NSString stringWithFormat:@"'%@'", [s stringByReplacingOccurrencesOfString:@"'" withString:@"'\\''"]];
+}
+
+- (void)installUpdateFile:(NSString*)file info:(NSDictionary*)info {
+    NSString* cur = [[NSBundle mainBundle] bundlePath];
+    NSString* parent = [cur stringByDeletingLastPathComponent];
+    if (![[NSFileManager defaultManager] isWritableFileAtPath:parent]) {
+        NSAlert* a = [[NSAlert alloc] init];
+        [a setMessageText:@"已下载，但无法自动替换"];
+        [a setInformativeText:[NSString stringWithFormat:@"没有写入权限。更新包已保存到：%@", file]];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+    if ([[file lowercaseString] hasSuffix:@".dmg"]) {
+        NSString* script = [NSString stringWithFormat:
+            @"set -e\nMOUNT=$(/usr/bin/hdiutil attach -nobrowse -readonly %@ | tail -1 | cut -f3-)\nAPPSRC=$(/bin/ls -d \"$MOUNT\"/*.app | head -1)\nNEW=%@\nrm -rf \"$NEW\"\n/usr/bin/ditto \"$APPSRC\" \"$NEW\"\nmv %@ %@\nmv \"$NEW\" %@\n/usr/bin/hdiutil detach \"$MOUNT\" >/dev/null 2>&1 || true\necho INSTALL_OK\n",
+            mceShQuote(file), mceShQuote([cur stringByAppendingString:@".new"]), mceShQuote(cur), mceShQuote([cur stringByAppendingString:@".old"]), mceShQuote(cur)];
+        NSTask* t = [[NSTask alloc] init];
+        [t setLaunchPath:@"/bin/bash"];
+        [t setArguments:@[@"-c", script]];
+        NSPipe* pipe = [NSPipe pipe];
+        [t setStandardOutput:pipe];
+        [t setStandardError:pipe];
+        @try { [t launch]; } @catch (NSException* ex) {
+            NSAlert* a = [[NSAlert alloc] init];
+            [a setMessageText:@"自动更新失败"];
+            [a setInformativeText:[ex reason]];
+            [a addButtonWithTitle:@"好"];
+            [a runModal];
+            return;
+        }
+        [t waitUntilExit];
+        NSData* outData = [[pipe fileHandleForReading] readDataToEndOfFile];
+        NSString* out = [[NSString alloc] initWithData:outData encoding:NSUTF8StringEncoding];
+        if ([t terminationStatus] == 0 && [out containsString:@"INSTALL_OK"]) {
+            NSAlert* a = [[NSAlert alloc] init];
+            [a setMessageText:@"更新已安装"];
+            [a setInformativeText:@"新版本已替换。点击「重新启动」以使用新版本。"];
+            [a addButtonWithTitle:@"重新启动"];
+            [a addButtonWithTitle:@"稍后"];
+            if ([a runModal] == NSAlertFirstButtonReturn) {
+                NSTask* t2 = [[NSTask alloc] init];
+                [t2 setLaunchPath:@"/bin/bash"];
+                [t2 setArguments:@[@"-c", [NSString stringWithFormat:@"sleep 1; /usr/bin/open %@", mceShQuote(cur)]]];
+                @try { [t2 launch]; } @catch (NSException* ex) {}
+                exit(0);
+            }
+        } else {
+            NSAlert* a = [[NSAlert alloc] init];
+            [a setMessageText:@"自动更新失败"];
+            [a setInformativeText:[NSString stringWithFormat:@"未能替换应用。更新包已保存到：%@\n%@", file, out]];
+            [a addButtonWithTitle:@"好"];
+            [a runModal];
+        }
+        return;
+    }
+    NSAlert* a = [[NSAlert alloc] init];
+    [a setMessageText:@"不支持的更新包格式"];
+    [a setInformativeText:file];
+    [a addButtonWithTitle:@"好"];
+    [a runModal];
 }
 
 - (void)showLicenses:(id)sender {
@@ -1566,7 +1892,7 @@ static id g_mceSettingsSidebarDS = nil;
     [asep0 setBoxType:NSBoxSeparator]; [pAbout addSubview:asep0];
 
     NSArray* rowTitles = @[mceL("check_updates"), mceL("repo"), mceL("report_issue")];
-    SEL rowSels[3] = {@selector(openReleases:), @selector(openGitHub:), @selector(openIssuesPage:)};
+    SEL rowSels[3] = {@selector(checkForUpdates:), @selector(openGitHub:), @selector(openIssuesPage:)};
     for (int k = 0; k < 3; k++) {
         NSButton* rb = [NSButton buttonWithTitle:rowTitles[k] target:self action:rowSels[k]];
         [rb setBordered:NO]; [rb setAlignment:NSTextAlignmentLeft];
@@ -2185,6 +2511,7 @@ void CocoaGameWindow::show() {
         if (!startupPromptShown) {
             startupPromptShown = true;
             if (g_mceMenuHandler) [g_mceMenuHandler promptStatsIfNeeded];
+            if (g_mceMenuHandler) [g_mceMenuHandler checkPrivacyPolicyUpdate];
         }
     }
 }
