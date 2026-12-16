@@ -4,8 +4,8 @@ set -e
 GAME_DIR="$1"
 VERSION="${VERSION:-1.26.66}"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-CLIENT="${CLIENT:-$HOME/mcpelauncher-build/mcpelauncher-manifest/build/mcpelauncher-client/mcpelauncher-client}"
-OUT="${OUT:-$PWD/Minecraft Bedrock $VERSION.app}"
+CLIENT="${CLIENT:-$REPO_DIR/src/mcpelauncher-manifest/build-cocoa/mcpelauncher-client/mcpelauncher-client}"
+OUT="${OUT:-$REPO_DIR/dist/Minecraft Bedrock $VERSION.app}"
 
 [ -z "$GAME_DIR" ] && { echo "用法: build-app.sh <游戏目录>"; exit 1; }
 

@@ -1,0 +1,15 @@
+1.语言切换三块收成地球标。单价下拉，匹配原来的 7 国
+2.移除← Minecraft 服务器
+3.左上角改为MINECRAFT ON MACOS 在上。下面小字 SilentGameTeams
+4.系统检测。手机/移动设备提示“这并不适用于您的设备，不过并不影响您的下载”匹配linux时“本项目支持 Linux 前往”
+5.上网找找svg 别按键简陋。明暗主题
+6.提前说下，这个站下载要走download.silentstudio.cn
+
+
+仓库首页 README 去掉底部 贡献者。首页中文中文，支持语言按照https://github.com/SilentCodeTeams/feedback 来写，并在feedbeek 注册咱们的应用。规矩你去看fb 仓库。
+README 语言统一放lang 文件夹，别放外面
+
+1.Linux 下载中心是/linux 他妈我说过了download 不放 html!!!!
+还有识别逻辑灵活点，安卓设备你也给识别成linux 了。这个提示条不要放 X 关闭按钮
+2.自适应页面还是没有完美填充整个浏览器窗口，这个再安卓设备上问题不明显
+3.“这并不适用于您的设备，不过并不影响您的下载”这个提示条改成红色

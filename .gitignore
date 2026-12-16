@@ -6,3 +6,10 @@ game*/
 *.apk
 *.so
 *.dylib
+
+# workspace (large, rebuildable)
+src/
+versions/
+dist/
+apks/
+.mcport/

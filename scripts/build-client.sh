@@ -1,8 +1,8 @@
 #!/bin/bash
 # 编译 mcpelauncher 客户端（macOS / Apple Silicon）
 set -e
-WORK="${WORK:-$HOME/mcpelauncher-build}"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="${WORK:-$REPO_DIR/src}"
 
 echo "== 1. 拉取源码 =="
 mkdir -p "$WORK"; cd "$WORK"
@@ -22,7 +22,7 @@ cp "$REPO_DIR"/cocoa-backend/window_cocoa.* "$REPO_DIR"/cocoa-backend/window_man
 
 echo "== 3. 配置 =="
 SDK=$(xcrun --show-sdk-path)
-cmake -B build -S . \
+cmake -B build-cocoa -S . \
   -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_UI=OFF \
   -DGAMEWINDOW_SYSTEM=COCOA \
@@ -33,5 +33,5 @@ cmake -B build -S . \
   -DCURL_INCLUDE_DIR="$SDK/usr/include"
 
 echo "== 4. 编译 =="
-cmake --build build -j"$(sysctl -n hw.ncpu)"
-echo "完成: $PWD/build/mcpelauncher-client/mcpelauncher-client"
+cmake --build build-cocoa -j"$(sysctl -n hw.ncpu)"
+echo "完成: $PWD/build-cocoa/mcpelauncher-client/mcpelauncher-client"
