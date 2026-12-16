@@ -247,3 +247,18 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
   → 世界里的 draw 很少走 traceDrawElements/traceDrawArrays → 可能走的是别的 draw 变体 (BaseVertex/Instanced)
 - 试过把 轻触→控制模式 改成「摇杆并瞄准十字线」→ atlas 仍在 → control-mode 无关
 - 副作用: 滚动时 难度 被误点成 简单 (原普通)、控制模式被改了 — 未改回
+
+
+## Round17: 重大发现 — 合成源切到 fbo 67 (1024x512) / fbo 65 (1440x960)
+
+- 加 time-based updSkipTex (0.25s) + draw 变体 hooks; 世界 dump 全是 drawArrays, count 几千 (地形)
+- 仍无 skipped draw (104 个候选 loop 过后) → 跳过尝试没帮上
+- **日志发现 #4800 起 composed quad 的源从 fbo=65 tex=43 (1440x960) 变成 fbo=67 tex=73/78 (1024x512)**
+  - 1024x512 = 正好 atlas 尺寸; 切换时刻 ≈ atlas 出现时刻 (伴随 ddui/styling.brarchive, texImage2D 709...)
+  - glGetTexLevelParameteriv: tex73 height=512 (width 1024) ✓
+  - fbo-content-probe fbo=67 sum=0 (中心像素0) — 说明 probe 不可靠/内容怪
+- **覆盖开关 /tmp/mc_use_fbo: 写 65 → 合成从 fbo65 采样：atlas 消失！同位置变成黑色方块 (0..1020, 500..1000)**
+  - 内容是新帧（提示文字在变）→ fbo65 是同时在渲染的另一份画面
+  - 即：fbo65=屏幕(该区黑), fbo67=屏幕(该区 atlas)
+  - 说明「atlas 的绘制也许是在 1024x512 的那份渲染里特有的」
+- 撤掉 override 恢复原样
