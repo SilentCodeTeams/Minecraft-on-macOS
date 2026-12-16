@@ -116,7 +116,7 @@ fetch('https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main
   sync();
   document.getElementById('themeBtn').addEventListener('click',()=>{ root.dataset.theme=isDark()?'light':'dark'; localStorage.setItem('siteTheme',root.dataset.theme); sync(); });
   document.getElementById('langBtn').addEventListener('click',()=>{ const m=document.getElementById('langMenu'); m.hidden=!m.hidden; });
-  document.querySelectorAll('#langMenu button').forEach(b=>b.addEventListener('click',()=>{ setSiteLang(b.dataset.l); document.getElementById('langMenu').hidden=true; document.querySelectorAll('#langMenu button').forEach(x=>x.classList.toggle('on',x.dataset.l===window.siteLang)); rewrite(); window.applySiteLang(); }));
+  document.querySelectorAll('#langMenu button').forEach(b=>b.addEventListener('click',()=>{ localStorage.setItem('siteLang', b.dataset.l); const u=new URL(location.href); u.searchParams.set('lang', b.dataset.l); location.href=u.toString(); }));
   function rewrite(){ document.querySelectorAll('a[href^="report.html"]').forEach(a=>{ try{ const u=new URL(a.getAttribute('href'),location.href); u.searchParams.set('lang',window.siteLang); a.setAttribute('href',u.toString()); }catch(e){} }); }
   document.querySelectorAll('#langMenu button').forEach(x=>x.classList.toggle('on',x.dataset.l===window.siteLang));
   applySiteLang(); rewrite();
