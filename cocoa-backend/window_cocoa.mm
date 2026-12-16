@@ -6,6 +6,7 @@
 #import <Cocoa/Cocoa.h>
 #import <IOSurface/IOSurface.h>
 #import <CoreFoundation/CoreFoundation.h>
+#include <CommonCrypto/CommonDigest.h>
 #include <dispatch/dispatch.h>
 
 // 由 mcpelauncher-core（minecraft_utils.cpp）提供：游戏最后渲染的离屏 FBO 及尺寸
@@ -1010,10 +1011,22 @@ static BOOL mcePrivacyLocaleGuessCN(void) {
 static const char* kMCEPrivacyPolicyVersion = "2026-12-16";
 static NSString* g_mcePendingPolicyVersion = nil;
 
-- (void)checkPrivacyPolicyUpdate {
+static BOOL g_mcePolicyStartupMode = YES;
+static NSString* g_mcePendingPolicySig = nil;
+
+static NSString* mceSHA256Hex(const char* str) {
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(str, (CC_LONG)strlen(str), digest);
+    NSMutableString* out = [NSMutableString stringWithCapacity:64];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [out appendFormat:@"%02x", digest[i]];
+    return out;
+}
+
+- (void)checkPrivacyPolicyUpdateMode:(BOOL)startup {
+    g_mcePolicyStartupMode = startup;
     NSUserDefaults* d = [NSUserDefaults standardUserDefaults];
     NSString* seen = [d stringForKey:@"MCESeenPrivacyVersion"];
-    NSURL* url = [NSURL URLWithString:@"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/docs/privacy-version.json"];
+    NSURL* url = [NSURL URLWithString:[NSString stringWithFormat:@"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/docs/privacy-version.json?t=%ld", (long)time(NULL)]];
     NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:url];
     [req setTimeoutInterval:10];
     [req setValue:@"Minecraft-on-macOS" forHTTPHeaderField:@"User-Agent"];
@@ -1022,14 +1035,32 @@ static NSString* g_mcePendingPolicyVersion = nil;
         id obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
         if (![obj isKindOfClass:[NSDictionary class]]) return;
         id vv = ((NSDictionary*)obj)[@"version"];
+        id zs = ((NSDictionary*)obj)[@"zh_sha256"];
+        id es = ((NSDictionary*)obj)[@"en_sha256"];
         if (![vv isKindOfClass:[NSString class]]) return;
         NSString* v = (NSString*)vv;
-        if ([v isEqualToString:[NSString stringWithUTF8String:kMCEPrivacyPolicyVersion]]) return;
-        if (seen && [seen isEqualToString:v]) return;
+        BOOL changed;
+        NSString* sig;
+        if ([zs isKindOfClass:[NSString class]] && [es isKindOfClass:[NSString class]]) {
+            changed = (![zs isEqualToString:mceSHA256Hex(kMCEPrivacyTextCN)] || ![es isEqualToString:mceSHA256Hex(kMCEPrivacyTextIntl)]);
+            sig = [NSString stringWithFormat:@"%@|%@", v, zs];
+        } else {
+            changed = ![v isEqualToString:[NSString stringWithUTF8String:kMCEPrivacyPolicyVersion]];
+            sig = v;
+        }
+        fprintf(stderr, "POLDBG: v=%s changed=%d\n", [v UTF8String], (int)changed);
+        if (!changed) return;
+        if (seen && [seen isEqualToString:sig]) return;
+        g_mcePendingPolicySig = [sig copy];
         dispatch_async(dispatch_get_main_queue(), ^{ [self showPolicyUpdateConsent:v]; });
     }];
     [t resume];
 }
+
+- (void)checkPrivacyPolicyUpdate {
+    [self checkPrivacyPolicyUpdateMode:YES];
+}
+
 
 - (void)showPolicyUpdateConsent:(NSString*)newVer {
     g_mcePendingPolicyVersion = [newVer copy];
@@ -1075,8 +1106,9 @@ static NSString* g_mcePendingPolicyVersion = nil;
 }
 
 - (void)policyUpdateAgree:(id)sender {
-    if (g_mcePendingPolicyVersion) {
-        [[NSUserDefaults standardUserDefaults] setObject:g_mcePendingPolicyVersion forKey:@"MCESeenPrivacyVersion"];
+    NSString* sig = g_mcePendingPolicySig ?: g_mcePendingPolicyVersion;
+    if (sig) {
+        [[NSUserDefaults standardUserDefaults] setObject:sig forKey:@"MCESeenPrivacyVersion"];
         [[NSUserDefaults standardUserDefaults] synchronize];
     }
     [(NSWindow*)[(NSButton*)sender window] orderOut:nil];
@@ -1084,6 +1116,15 @@ static NSString* g_mcePendingPolicyVersion = nil;
 
 - (void)policyUpdateDecline:(id)sender {
     [(NSWindow*)[(NSButton*)sender window] orderOut:nil];
+    if (g_mcePolicyStartupMode) {
+        exit(0);
+    } else {
+        NSAlert* a = [[NSAlert alloc] init];
+        [a setMessageText:@"您不同意新的隐私政策"];
+        [a setInformativeText:@"当前会话可以继续。下次启动时会再次要求确认；届时不同意将退出游戏。"];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+    }
 }
 
 static void mceResolveRegion(void (^cb)(int region)) {
@@ -1275,6 +1316,10 @@ static BOOL g_mceLicCN = YES;
 }
 
 - (void)presentLicensesWindow:(BOOL)isCN {
+    if (g_mceLicWindow && [g_mceLicWindow isVisible]) {
+        [g_mceLicWindow makeKeyAndOrderFront:nil];
+        return;
+    }
     g_mceLicCN = isCN;
     g_mceLicEntries = mceLicenseEntries(isCN);
 
@@ -1350,7 +1395,18 @@ static BOOL g_mceLicCN = YES;
     [foot setFrame:NSMakeRect(24, 36, 500, 18)];
     [list addSubview:foot];
 
+    [w setDelegate:self];
     [w makeKeyAndOrderFront:nil];
+    [NSApp runModalForWindow:w];
+}
+
+- (void)windowWillClose:(NSNotification*)note {
+    if (note.object == g_mceLicWindow) {
+        [NSApp stopModal];
+        g_mceLicWindow = nil;
+        g_mceLicList = nil;
+        g_mceLicDetail = nil;
+    }
 }
 
 - (void)openLicenseNotes:(id)sender {
@@ -1416,7 +1472,8 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
     [[w contentView] addSubview:lbl];
     [w makeKeyAndOrderFront:nil];
 
-    NSURL* url = [NSURL URLWithString:@"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/index/versions.yaml"];
+    NSTimeInterval t0 = [NSDate timeIntervalSinceReferenceDate];
+    NSURL* url = [NSURL URLWithString:[NSString stringWithFormat:@"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/index/versions.yaml?t=%ld", (long)time(NULL)]];
     NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:url];
     [req setTimeoutInterval:15];
     [req setValue:@"Minecraft-on-macOS" forHTTPHeaderField:@"User-Agent"];
@@ -1430,8 +1487,17 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
             if (!vs.count) em = @"版本索引为空，或解析失败";
         } else em = @"无响应";
         dispatch_async(dispatch_get_main_queue(), ^{
-            [w orderOut:nil];
-            [self updateCheckResult:vs error:em];
+            dispatch_block_t work = ^{
+                [w orderOut:nil];
+                [self updateCheckResult:vs error:em];
+                g_mcePolicyStartupMode = NO;
+                [self checkPrivacyPolicyUpdateMode:NO];
+            };
+            NSTimeInterval dt = [NSDate timeIntervalSinceReferenceDate] - t0;
+            if (dt < 2.0)
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((2.0 - dt) * NSEC_PER_SEC)), dispatch_get_main_queue(), work);
+            else
+                work();
         });
     }];
     [task resume];
@@ -1671,7 +1737,7 @@ static id g_mceSettingsSidebarDS = nil;
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases"]];
 }
 - (void)openIssuesPage:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues"]];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://silentcodeteams.github.io/Minecraft-on-macOS/report.html"]];
 }
 - (void)showSettings:(id)sender {
     @try { [self showSettingsImpl:sender]; }
