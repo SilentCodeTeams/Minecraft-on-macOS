@@ -51,3 +51,14 @@
 - 找社区 1.26.66 符号表（或 lldb attach 看真实调用栈）
 - or 在关键 shim（mutex 等待 >50ms 时打印 owner PC）定位等待链
 - or 检查 FakeLooper pollAll 空转是否造成饥饿
+
+
+## 采样补充（sample 调用图）
+
+主线程 341 样本分两块：
+- 136 → 124 在 shim::pthread_mutex_lock 等 Rendering Pool(0) 的锁（帧同步，短等）
+- 86 → 67 → 64 在 **cthread_yield → swtch_pri**（主动让出 CPU 的**自旋等待**）
+
+→ 主线程是在一个「spin wait 等某条件」的循环里 —— 不是死锁，等的东西没来。
+相关调用链（未符号化）：
+0x12272cca0 → 0x122ce3f9c → 0x12412fbdc → 0x1241311a0 → 0x1241381bc → 0x125c45790 → 0x12510ea78 → 0x125059ea8 → 0x123dd6e88 → 0x12437dd80 → 0x123dd0290 → cthread_yield
