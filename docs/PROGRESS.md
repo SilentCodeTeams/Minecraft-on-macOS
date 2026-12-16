@@ -236,3 +236,14 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - 更衣室→选择新皮肤：按钮一开始灰色（数据加载中），加载完变绿
   → 点了弹出 macOS 系统 NSOpenPanel 窗口「Select image」(904x448)，能看到 Desktop 的 png 文件
   → 文件选择器（FILEPICKER_USE_COCOA）正常 → 「选择皮肤灰」只是加载中的临时态，不是磁盘权限问题
+
+
+## Round16: DUMPDBG 全量 dump + skip 循环无效发现
+
+- 用户更正: atlas 的 hover 是透传的（不挡交互）→ 否决「交互层挡住」的假设; 并说「贴图出现前会卡一下」
+- 全量 draw dump (300 条): 113 combo, 所有候选 w=0 h=0（尺寸未记录, 之前 512 门槛全滤掉了）
+- 用 120 个 dump 候选做 skip 循环 — 但之后查 log: **"SKIPDBG: skipped draw" 计数 = 0**!
+  → skip 值只在循环末尾变过 2 次 (749→927→932)：说明 updSkipTex 的 256-call 计数器几乎不涨
+  → 世界里的 draw 很少走 traceDrawElements/traceDrawArrays → 可能走的是别的 draw 变体 (BaseVertex/Instanced)
+- 试过把 轻触→控制模式 改成「摇杆并瞄准十字线」→ atlas 仍在 → control-mode 无关
+- 副作用: 滚动时 难度 被误点成 简单 (原普通)、控制模式被改了 — 未改回
