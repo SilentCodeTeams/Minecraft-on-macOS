@@ -103,3 +103,17 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
   → 加载界面很可能是 hbui 的 React app（有 loadingTaskState/loadingProgressPercent/loadingMessage 等）
   → 推测：UI 在轮询一个 native loading task 状态，任务完不成 → 永远 loading
 - 下一步：找 loadingTaskState 的来源（hbui native binding / 哪个 native task），看它卡在哪
+
+
+## Round6: Game version 0.0.0.0 → AndroidManifest.xml 缺失（重要）
+
+- 日志: "Game version: 0.0.0.0" → MinecraftVersion::init 只在 game/AndroidManifest.xml 存在时调用
+- game 目录里没有 AndroidManifest.xml → 所有 isAtLeast 补丁跳过
+- 从 APK 解出 AndroidManifest.xml 放到 game 目录后: **Game version: 1.26.66.1** ✔
+- 立刻触发 1.26.10+ 分支: 需要 Frameworks/mvk-angle/libEGL.dylib + MoltenVK_icd.json
+  → 没有 → 日志: "Failed to find ... Expect seeing a black screen, you have been warned"
+- 现有 ANGLE 构建（out/arm64）是 angle_enable_vulkan=false（Metal only）
+- 开始编 ANGLE Vulkan 版:
+  - gn gen out/arm64-vulkan (angle_enable_vulkan=true)
+  - 补了 third_party/vulkan-deps submodules (vulkan-headers/loader/tools) + vulkan_memory_allocator@56300b29
+  - gn gen OK (636 targets), ninja libEGL libGLESv2 在跑 (~753 目标)
