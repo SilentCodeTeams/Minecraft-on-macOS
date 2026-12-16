@@ -453,6 +453,13 @@ SilentStudio（下称“我们”）是「Minecraft on macOS」（下称“本�
     [st addArrangedSubview:disc];
 
     [cv addSubview:st];
+
+    // 按内容实际高度自适应窗口，避免底部大片留白
+    [st layoutSubtreeIfNeeded];
+    NSSize fit = [st fittingSize];
+    [w setContentSize:NSMakeSize(460, fit.height + 24)];
+    [st setFrame:NSMakeRect((460 - fit.width) / 2.0, 12, fit.width, fit.height)];
+
     [w makeKeyAndOrderFront:nil];
 }
 - (void)openGitHub:(id)sender {
