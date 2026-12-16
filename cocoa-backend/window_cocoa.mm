@@ -1060,7 +1060,145 @@ static void mceResolveRegion(void (^cb)(int region)) {
     [w makeKeyAndOrderFront:nil];
 }
 
+static NSArray* mceLicenseEntries(BOOL cn) {
+    if (cn) return @[
+        @{@"name": @"mcpelauncher-manifest", @"lic": @"GPL-3.0",
+          @"link": @"github.com/minecraft-linux/mcpelauncher-manifest",
+          @"url": @"https://github.com/minecraft-linux/mcpelauncher-manifest",
+          @"detail": @"Android bionic 兼容层：ELF loader（linker）、libc-shim、FakeJni / jnivm、FakeAndroid 框架层与启动核心。\n\n本仓库对 mcpelauncher-manifest 的补丁以 GPL-3.0 发布。版权归 mcpelauncher 项目及其贡献者所有。"},
+        @{@"name": @"ANGLE", @"lic": @"BSD-3-Clause",
+          @"link": @"chromium.googlesource.com/angle/angle",
+          @"url": @"https://chromium.googlesource.com/angle/angle",
+          @"detail": @"OpenGL ES → Metal 的图形翻译层，由 Google 与 Chromium 社区开发。\n\nANGLE 的版权归其作者所有，按 BSD-3-Clause 许可使用（保留版权声明）。"},
+        @{@"name": @"Cocoa 窗口后端", @"lic": @"MIT",
+          @"link": @"github.com/SilentCodeTeams/Minecraft-on-macOS",
+          @"url": @"https://github.com/SilentCodeTeams/Minecraft-on-macOS",
+          @"detail": @"本仓库自研：NSWindow + CAMetalLayer 窗口、输入事件、FBO 合成器、设置窗口与隐私弹窗。\n\n以 MIT 许可发布。"},
+        @{@"name": @"Apple 系统框架", @"lic": @"Apple SDK License",
+          @"link": @"developer.apple.com",
+          @"url": @"https://developer.apple.com/",
+          @"detail": @"AppKit、Metal、CoreFoundation、IOSurface 等系统框架。\n\n依 Apple SDK 许可使用。"},
+        @{@"name": @"Minecraft 本体", @"lic": @"Mojang EULA",
+          @"link": @"minecraft.net/eula",
+          @"url": @"https://www.minecraft.net/eula",
+          @"detail": @"本应用不包含任何 Minecraft 游戏文件。游戏本体来自您自有的 Minecraft 正版授权。\n\nMinecraft 是 Mojang Synergies AB 的商标。本应用与 Mojang Synergies AB 及 Microsoft 无任何关联，也未获其认可或授权。"}
+    ];
+    return @[
+        @{@"name": @"mcpelauncher-manifest", @"lic": @"GPL-3.0",
+          @"link": @"github.com/minecraft-linux/mcpelauncher-manifest",
+          @"url": @"https://github.com/minecraft-linux/mcpelauncher-manifest",
+          @"detail": @"Android bionic compatibility layer: ELF loader (linker), libc-shim, FakeJni / jnivm, the FakeAndroid framework layer and the launch core.\n\nPatches to mcpelauncher-manifest in this repository are licensed under GPL-3.0. Copyright belongs to the mcpelauncher project and its contributors."},
+        @{@"name": @"ANGLE", @"lic": @"BSD-3-Clause",
+          @"link": @"chromium.googlesource.com/angle/angle",
+          @"url": @"https://chromium.googlesource.com/angle/angle",
+          @"detail": @"The OpenGL ES → Metal translation layer, developed by Google and the Chromium community.\n\nANGLE is copyright its authors and used under BSD-3-Clause (copyright notices retained)."},
+        @{@"name": @"Cocoa window backend", @"lic": @"MIT",
+          @"link": @"github.com/SilentCodeTeams/Minecraft-on-macOS",
+          @"url": @"https://github.com/SilentCodeTeams/Minecraft-on-macOS",
+          @"detail": @"Written for this repository: the NSWindow + CAMetalLayer window, input handling, FBO compositor, settings window and privacy dialogs.\n\nReleased under the MIT License."},
+        @{@"name": @"Apple system frameworks", @"lic": @"Apple SDK License",
+          @"link": @"developer.apple.com",
+          @"url": @"https://developer.apple.com/",
+          @"detail": @"AppKit, Metal, CoreFoundation, IOSurface and other system frameworks.\n\nUsed under the Apple SDK license."},
+        @{@"name": @"Minecraft", @"lic": @"Mojang EULA",
+          @"link": @"minecraft.net/eula",
+          @"url": @"https://www.minecraft.net/eula",
+          @"detail": @"This app does not include any Minecraft game files. The game comes from your own licensed copy of Minecraft.\n\nMinecraft is a trademark of Mojang Synergies AB. This app is not affiliated with, endorsed by, or authorized by Mojang Synergies AB or Microsoft."}
+    ];
+}
+
+static NSView* g_mceLicList = nil;
+static NSView* g_mceLicDetail = nil;
+static NSWindow* g_mceLicWindow = nil;
+static NSArray* g_mceLicEntries = nil;
+static BOOL g_mceLicCN = YES;
+
+- (void)showLicenseDetail:(id)sender {
+    if (!g_mceLicWindow || !g_mceLicList) return;
+    NSInteger idx = [[(NSButton*)sender identifier] integerValue];
+    if (idx < 0 || idx >= (NSInteger)g_mceLicEntries.count) return;
+    NSDictionary* e = g_mceLicEntries[idx];
+    CGFloat W = 560, H = 520;
+
+    NSView* d = [[NSView alloc] initWithFrame:NSMakeRect(W, 0, W, H)];
+
+    NSButton* back = [NSButton buttonWithTitle:(g_mceLicCN ? @"返回" : @"Back")
+                                        target:self action:@selector(closeLicenseDetail:)];
+    [back setBordered:NO];
+    [back setImage:[NSImage imageWithSystemSymbolName:@"chevron.left" accessibilityDescription:nil]];
+    [back setImagePosition:NSImageLeft];
+    [back setFont:[NSFont systemFontOfSize:13]];
+    [back setFrame:NSMakeRect(24, 464, 120, 28)];
+    [d addSubview:back];
+
+    NSTextField* dn = [NSTextField labelWithString:e[@"name"]];
+    [dn setFont:[NSFont systemFontOfSize:22 weight:NSFontWeightBold]];
+    [dn setFrame:NSMakeRect(24, 400, 500, 30)];
+    [d addSubview:dn];
+
+    NSTextField* dl = [NSTextField labelWithString:[NSString stringWithFormat:(g_mceLicCN ? @"许可证：%@  ·  链接见下" : @"License: %@  ·  link below"), e[@"lic"]]];
+    [dl setFont:[NSFont systemFontOfSize:12]];
+    [dl setTextColor:[NSColor secondaryLabelColor]];
+    [dl setFrame:NSMakeRect(24, 372, 500, 18)];
+    [d addSubview:dl];
+
+    NSTextField* dt = [NSTextField wrappingLabelWithString:e[@"detail"]];
+    [dt setFont:[NSFont systemFontOfSize:13]];
+    [dt setFrame:NSMakeRect(24, 220, 512, 130)];
+    [d addSubview:dt];
+
+    NSButton* lu = [NSButton buttonWithTitle:e[@"link"] target:self action:@selector(openLicenseURL:)];
+    [lu setBordered:NO];
+    [lu setAttributedTitle:mceLinkTitle(e[@"link"])];
+    [lu setAlignment:NSTextAlignmentLeft];
+    [lu setFrame:NSMakeRect(24, 150, 512, 24)];
+    [lu setIdentifier:e[@"url"]];
+    [d addSubview:lu];
+
+    NSButton* notes = [NSButton buttonWithTitle:(g_mceLicCN ? @"查看完整许可文本（LICENSE-NOTES.md）" : @"Read the full license notes (LICENSE-NOTES.md)")
+                                         target:self action:@selector(openLicenseNotes:)];
+    [notes setBordered:NO];
+    [notes setAttributedTitle:mceLinkTitle((g_mceLicCN ? @"查看完整许可文本（LICENSE-NOTES.md）" : @"Read the full license notes (LICENSE-NOTES.md)"))];
+    [notes setAlignment:NSTextAlignmentLeft];
+    [notes setFrame:NSMakeRect(24, 110, 512, 24)];
+    [d addSubview:notes];
+
+    NSView* root = [[g_mceLicWindow contentView] superview] ? [g_mceLicWindow contentView] : [g_mceLicWindow contentView];
+    [root addSubview:d];
+    g_mceLicDetail = d;
+
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext* ctx) {
+        ctx.duration = 0.22;
+        [[g_mceLicList animator] setFrameOrigin:NSMakePoint(-W, 0)];
+        [[d animator] setFrameOrigin:NSMakePoint(0, 0)];
+    } completionHandler:^{
+        [g_mceLicList setHidden:YES];
+    }];
+}
+
+- (void)closeLicenseDetail:(id)sender {
+    if (!g_mceLicDetail || !g_mceLicList) return;
+    NSView* d = g_mceLicDetail;
+    [g_mceLicList setHidden:NO];
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext* ctx) {
+        ctx.duration = 0.22;
+        [[d animator] setFrameOrigin:NSMakePoint(560, 0)];
+        [[g_mceLicList animator] setFrameOrigin:NSMakePoint(0, 0)];
+    } completionHandler:^{
+        [d removeFromSuperview];
+        g_mceLicDetail = nil;
+    }];
+}
+
+- (void)openLicenseURL:(id)sender {
+    NSString* u = [(NSButton*)sender identifier];
+    if (u.length) [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:u]];
+}
+
 - (void)presentLicensesWindow:(BOOL)isCN {
+    g_mceLicCN = isCN;
+    g_mceLicEntries = mceLicenseEntries(isCN);
+
     NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 560, 520)
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
                                                 backing:NSBackingStoreBuffered
@@ -1069,17 +1207,69 @@ static void mceResolveRegion(void (^cb)(int region)) {
     [w setReleasedWhenClosed:NO];
     [w center];
 
-    NSScrollView* sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(16, 16, 528, 488)];
-    [sv setHasVerticalScroller:YES];
-    [sv setDrawsBackground:YES];
-    NSTextView* tv = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 528, 488)];
-    [tv setEditable:NO];
-    [tv setSelectable:YES];
-    [tv setFont:[NSFont systemFontOfSize:12]];
-    [tv setString:[NSString stringWithUTF8String:(isCN ? kMCELicenseTextCN : kMCELicenseTextEN)]];
-    [[w contentView] addSubview:sv];
-    [sv setDocumentView:tv];
+    NSVisualEffectView* bg = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 560, 520)];
+    [bg setMaterial:NSVisualEffectMaterialUnderWindowBackground];
+    [bg setBlendingMode:NSVisualEffectBlendingModeBehindWindow];
+    [bg setState:NSVisualEffectStateActive];
+    [w setContentView:bg];
+
+    NSView* list = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 560, 520)];
+    g_mceLicWindow = w;
+    g_mceLicList = list;
+    g_mceLicDetail = nil;
+    [bg addSubview:list];
+
+    NSTextField* h = [NSTextField labelWithString:(isCN ? @"开源许可与致谢" : @"Open Source Licenses & Credits")];
+    [h setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
+    [h setFrame:NSMakeRect(24, 464, 500, 32)];
+    [list addSubview:h];
+
+    NSTextField* sub = [NSTextField labelWithString:(isCN ? @"Minecraft on macOS 使用的开源组件与致谢" : @"Open-source components and credits used by Minecraft on macOS")];
+    [sub setFont:[NSFont systemFontOfSize:12]];
+    [sub setTextColor:[NSColor secondaryLabelColor]];
+    [sub setFrame:NSMakeRect(24, 440, 500, 18)];
+    [list addSubview:sub];
+
+    for (NSUInteger k = 0; k < g_mceLicEntries.count; k++) {
+        NSDictionary* e = g_mceLicEntries[k];
+        NSBox* card = [[NSBox alloc] initWithFrame:NSMakeRect(24, 420 - 58 - (CGFloat)k * 66, 512, 58)];
+        [card setBoxType:NSBoxCustom]; [card setBorderType:NSNoBorder]; [card setCornerRadius:10];
+        [card setFillColor:[NSColor controlBackgroundColor]]; [card setTitlePosition:NSNoTitle];
+        [list addSubview:card];
+
+        NSTextField* nm = [NSTextField labelWithString:e[@"name"]];
+        [nm setFont:[NSFont systemFontOfSize:14 weight:NSFontWeightSemibold]];
+        [nm setFrame:NSMakeRect(14, 26, 400, 22)];
+        [card addSubview:nm];
+        NSTextField* lk = [NSTextField labelWithString:e[@"link"]];
+        [lk setFont:[NSFont systemFontOfSize:11]];
+        [lk setTextColor:[NSColor linkColor]];
+        [lk setFrame:NSMakeRect(14, 6, 440, 18)];
+        [card addSubview:lk];
+
+        NSImageView* ch = [[NSImageView alloc] initWithFrame:NSMakeRect(478, 21, 16, 16)];
+        [ch setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
+        [ch setContentTintColor:[NSColor tertiaryLabelColor]];
+        [card addSubview:ch];
+
+        NSButton* hit = [NSButton buttonWithTitle:@"" target:self action:@selector(showLicenseDetail:)];
+        [hit setBordered:NO];
+        [hit setIdentifier:[NSString stringWithFormat:@"%lu", (unsigned long)k]];
+        [hit setFrame:NSMakeRect(0, 0, 512, 58)];
+        [card addSubview:hit];
+    }
+
+    NSTextField* foot = [NSTextField labelWithString:(isCN ? @"完整许可文本见仓库中的 LICENSE-NOTES.md" : @"Full license texts are in LICENSE-NOTES.md in the repository")];
+    [foot setFont:[NSFont systemFontOfSize:11]];
+    [foot setTextColor:[NSColor tertiaryLabelColor]];
+    [foot setFrame:NSMakeRect(24, 40, 500, 18)];
+    [list addSubview:foot];
+
     [w makeKeyAndOrderFront:nil];
+}
+
+- (void)openLicenseNotes:(id)sender {
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/LICENSE-NOTES.md"]];
 }
 
 - (void)showLicenses:(id)sender {
@@ -1157,10 +1347,6 @@ static id g_mceSettingsSidebarDS = nil;
 - (void)openIssuesPage:(id)sender {
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/issues"]];
 }
-- (void)openLicenseNotes:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/LICENSE-NOTES.md"]];
-}
-
 - (void)showSettings:(id)sender {
     @try { [self showSettingsImpl:sender]; }
     @catch (NSException* e) { fprintf(stderr, "SETEXC: %s | %s\n", [[e name] UTF8String], [[e reason] UTF8String]); }
