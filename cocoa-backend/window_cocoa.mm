@@ -680,7 +680,7 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
     [st setAlignment:NSLayoutAttributeLeading];
     [st setSpacing:8];
 
-    NSButton* cb = [NSButton checkboxWithTitle:@"使用统计（默认关闭）" target:self action:@selector(toggleStats:)];
+    NSButton* cb = [NSButton checkboxWithTitle:@"使用统计" target:self action:@selector(toggleStats:)];
     [cb setState:mceUsageStatsEnabled() ? NSControlStateValueOn : NSControlStateValueOff];
     [st addArrangedSubview:cb];
 
