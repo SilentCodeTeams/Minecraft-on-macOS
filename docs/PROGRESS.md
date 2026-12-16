@@ -28,3 +28,26 @@
 1. 定位最后打开的 brarchive 之后卡住的调用（AAsset_read 之后的解析/解码）
 2. 检查 RenderDragon 纹理压缩格式支持（brarchive 解码路径）
 3. 对比 1.21.72 资源集，确认是否某类资源（1.26 新 brarchive）导致卡死
+
+
+---
+
+# 2026-12-16 加载卡死 · 采样进展
+
+## 新工具
+- main.cpp 增加「全线程 PC 看门狗」：每 2s task_threads + thread_get_state 采样所有线程 PC/LR，linker::dladdr 解出模块+偏移（THPC: 行）
+- 结论：主线程大部分时间在 __psynch_mutexwait（等 Rendering Pool(0) 的锁，短等 <15ms，属正常帧同步）
+- Rendering Pool 仍在跑 GL_Clear（120fps 画面不变）
+- 资源打开数停住：本次停在 #26000（上次 21000）→ **停点不固定**（standard_eyes / kai_hair 都出现过）
+- 最后一次 JNI： #9234 OnRequestCompleted，之后无 JNI
+- 无 >2s 的锁等待（死锁图未触发）→ 不是死锁，是加载逻辑在等一个永远不来的东西/在空转
+
+## 符号化尝试
+- libminecraftpe.so 无 .symtab（nm 只有 1 行；nm -D 仅 91k 导出符号）
+- 0x11d34144 / 0x11d29520（主线程跑到时的 PC/LR）在导出表里无覆盖
+- 映射是 Untagged 匿名映射（vmmap 无路径），atos 不可用
+
+## 下一步
+- 找社区 1.26.66 符号表（或 lldb attach 看真实调用栈）
+- or 在关键 shim（mutex 等待 >50ms 时打印 owner PC）定位等待链
+- or 检查 FakeLooper pollAll 空转是否造成饥饿
