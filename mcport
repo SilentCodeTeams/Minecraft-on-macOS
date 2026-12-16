@@ -208,16 +208,29 @@ $f"
   done
   unset IFS
   [ "$found" -gt 0 ] || die "没找到有效的 Minecraft APK"
-  # 多个 apk: 默认选版本号最大的
-  local IFS2='
-'
-  for line in $all; do
-    v=${line%%|*}; f=${line#*|}
-    if [ -z "$best" ] || version_gt "$v" "$bestver"; then best=$f; bestver=$v; fi
-  done
-  unset IFS2
-  if [ "$found" -gt 1 ]; then say "（多个 APK，默认选最新 $bestver；用 --apk 指定别的）"; fi
-  CHOSEN_APK=$best; CHOSEN_VERSION=$bestver
+  if [ "$found" -eq 1 ]; then
+    CHOSEN_APK=$best; CHOSEN_VERSION=$bestver
+  else
+    say ""
+    say "找到 $found 个可用的 Minecraft APK："
+    local i=1
+    for line in $all; do
+      say "  $i) $line"
+      i=$((i+1))
+    done
+    local sel=""
+    while :; do
+      printf '请选择哪个版本 [1-%d]: ' "$found"
+      read -r sel || exit 1
+      case "$sel" in ''|*[!0-9]*) say "请输入 1-$found 的数字"; continue ;; esac
+      if [ "$sel" -ge 1 ] && [ "$sel" -le "$found" ]; then break; fi
+    done
+    local k=1
+    for line in $all; do
+      if [ "$k" = "$sel" ]; then CHOSEN_VERSION=${line%%|*}; CHOSEN_APK=${line#*|}; break; fi
+      k=$((k+1))
+    done
+  fi
   say ""
   say "→ 选中: $CHOSEN_APK (版本 $CHOSEN_VERSION)"
 }
