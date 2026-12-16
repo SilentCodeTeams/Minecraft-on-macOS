@@ -117,3 +117,30 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
   - gn gen out/arm64-vulkan (angle_enable_vulkan=true)
   - 补了 third_party/vulkan-deps submodules (vulkan-headers/loader/tools) + vulkan_memory_allocator@56300b29
   - gn gen OK (636 targets), ninja libEGL libGLESv2 在跑 (~753 目标)
+
+
+## Round7 大突破：Vulkan ANGLE -> 游戏能进主菜单
+
+1. **AndroidManifest 缺失**（上轮）：已从 APK 解出 AndroidManifest.xml 放到 game 目录。Game version 1.26.66.1
+2. **1.26.10+ 需要 ANGLE Vulkan (mvk-angle)**
+   - 编了 out/arm64-vulkan（angle_enable_vulkan=true；新增 vulkan-deps submodules + vulkan_memory_allocator）
+   - 部署 Frameworks/mvk-angle/{libEGL,libGLESv2,MoltenVK_icd.json,libMoltenVK.dylib}
+   - 同时把 Frameworks/libEGL.dylib,libGLESv2.dylib 替换成 vulkan build（旧 metal 备份 angle-metal-backup/）
+   - 启动脚本 MCPE_EGL_BACKEND=vulkan；initEgl 加 "vulkan" pref 分支（单后端强制 platform display）
+   - 结果 renderer = "ANGLE (Apple, Vulkan 1.1.334 (Apple M4 Max), MoltenVK-0.2.2209)"
+3. **UV 翻转**：Vulkan FBO 纹理 Y 方向与 GL/Metal 相反 → usedBackend 保留 "vulkan"，合成器用 vertsVK (v 不翻) → 画面方向正确
+4. **鼠标按钮编号**：Cocoa buttonNumber 0 基 → Android 按钮号 左=1 右=2 中=3（对齐 SDL3）→ 点击生效
+5. **鼠标坐标缩放**：localPoint 返回 point → 乘 backingScaleFactor 得到游戏用的像素坐标 → 点击位置正确
+6. **语言**：AConfiguration getLanguage/getCountry 改为系统 CFLocaleCopyPreferredLanguages（zh / CN）。CFGDBG 显示游戏启动时确实调用（一次）。但 UI 仍英文。
+   - 用户手动在游戏里切换中文成功（界面变中文）
+   - 但重启又变回英文 → 无任何文件被写（mtime 未变）→ 设置不持久
+   - 猜测：Android per-app locale 或设置保存 API 未实现
+7. **存储警告**：PLAY 页 "Local storage is full" / "You are playing on an external storage"
+   - CREATE NEW WORLD 的 CREATE 按钮灰掉 → 建不了世界！
+   - getUsableSpace / calculateAvailableDiskFreeSpace / getAllocatableBytes 被调 → 返回 1TB
+   - supportsSizeQuery → true
+   - statvfs shim 没被调用（加了 STATVFSDBG 没出现）
+   - 文案 key: hbui.Storage.StorageBanner.localStorageFull；JS 从 core.device.storage bridge 拿 isStorageFull/storageUsed/storageSize/supportsSizeQuery
+   - core.locale bridge 也有 locale
+8. **Mojang 开屏**：启动前几帧是红色比例失调的条纹（MOJANG logo 失真）→ 尚未修
+9. 调试日志目前很多：CFGDBG/STORDBG/INPUTDBG/THPC/...
