@@ -197,3 +197,14 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 - 主菜单显示玩家代号 UneasyShoe13675（之前是「努尔」）; 成就/头像/在线 presence 接口 200
 - 用户确认是自己的账号，正常
 - 需要 npm: 登录后 settings 都还在（语言中文）
+
+
+## Round12: Backspace 删除文字修好
+
+- 现象: 文本框里按退格没反应
+- 原因: 上游 GLFW 的 key callback 在 PRESS/REPEAT 时把 BACKSPACE→onKeyboardText("\x08")、DELETE→"\x7f"、ENTER→"\n"；
+  我们的 Cocoa handleKeyboard 缺了这段 → TextInputHandler::onTextInput 的 \x08 退格分支永远走不到
+  (另: NSTextInputClient 的 doCommandBySelector 是空实现)
+- 修复: handleKeyboard 里 isDown 时加 三 个 onKeyboardText 调用 (与上游一致)
+- 验证: 「添加新服务器」→ 服务器地址 输入 mc.silentstudio.cn ✓、端口 19132 用退格删空 ✓
+- 同时: 重启后主菜单显示「正在用 Microsoft 账号登录……」→ 登录态持久 (token 缓存)
