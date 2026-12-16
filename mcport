@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# mcport — Minecraft Bedrock APK → macOS APP
+# 用法:  ./mcport [--apk FILE] [--check] [--yes] [--dry-run] [--jobs N]
+# 无参数: 系统检测 → 环境检查 → 在运行目录找 APK → 走流水线
+set -u
+
+MC_VERSION="0.1.0"
+PROG=$(basename "$0")
+SELF_PATH="${BASH_SOURCE[0]}"
+while [ -L "$SELF_PATH" ]; do
+  SELFDIR=$(cd -P "$(dirname "$SELF_PATH")" && pwd)
+  SELF_PATH=$(readlink "$SELF_PATH")
+  case "$SELF_PATH" in /*) ;; *) SELF_PATH="$SELFDIR/$SELF_PATH" ;; esac
+done
+SCRIPT_DIR=$(cd -P "$(dirname "$SELF_PATH")" && pwd)
+RUN_DIR=$(pwd)
+
+if [ -t 1 ]; then
+  C_OK=$'\033[32m'; C_WARN=$'\033[33m'; C_ERR=$'\033[31m'; C_DIM=$'\033[2m'; C_RST=$'\033[0m'
+else
+  C_OK=''; C_WARN=''; C_ERR=''; C_DIM=''; C_RST=''
+fi
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '%s[ok]%s %s\n' "$C_OK" "$C_RST" "$*"; }
+warn() { printf '%s[!]%s  %s\n' "$C_WARN" "$C_RST" "$*"; }
+die()  { printf '%s[x]%s  %s\n' "$C_ERR" "$C_RST" "$*" >&2; exit 1; }
+
+OPT_CHECK=0; OPT_YES=0; OPT_DRYRUN=0; OPT_APK=""; OPT_JOBS=""
+OS=""; UNAME_S=$(uname -s); UNAME_M=$(uname -m)
+
+usage() {
+  cat <<'EOF'
+mcport — Minecraft Bedrock APK → macOS APP
+
+用法:
+  ./mcport                  默认: 系统检测 → 环境检查 → 找 APK → 流水线
+  ./mcport --check          只做系统/环境检测
+  ./mcport --apk <file>     指定 APK（默认扫运行目录和 ./apks/）
+  ./mcport --yes            缺少依赖时用系统包管理器直接安装
+  ./mcport --dry-run        只打印将要做的事
+  ./mcport --jobs N         并行编译数
+  ./mcport --version        版本
+  ./mcport --help           本帮助
+
+当前版本: macOS 完整流水线；Linux 仅系统检测后退出。
+EOF
+}
+
+parse_args() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -h|--help) usage; exit 0 ;;
+      --version) say "$PROG $MC_VERSION"; exit 0 ;;
+      --check) OPT_CHECK=1 ;;
+      --yes|-y) OPT_YES=1 ;;
+      --dry-run) OPT_DRYRUN=1 ;;
+      --apk) shift; [ $# -gt 0 ] || die "--apk 需要一个文件路径"; OPT_APK=$1 ;;
+      --apk=*) OPT_APK=${1#--apk=} ;;
+      --jobs) shift; [ $# -gt 0 ] || die "--jobs 需要一个数字"; OPT_JOBS=$1 ;;
+      --jobs=*) OPT_JOBS=${1#--jobs=} ;;
+      *) die "未知参数: $1（--help 看用法）" ;;
+    esac
+    shift
+  done
+}
+
+detect_os() {
+  say "== 系统检测 =="
+  say "  系统      : $UNAME_S"
+  say "  架构      : $UNAME_M"
+  case "$UNAME_S" in
+    Darwin)
+      OS=macos
+      local v; v=$(sw_vers -productVersion 2>/dev/null || echo '?')
+      say "  macOS 版本: $v"
+      say "  机型      : $(sysctl -n hw.model 2>/dev/null || echo '?')"
+      say "  核数      : $(sysctl -n hw.ncpu 2>/dev/null || echo '?')"
+      say "  内存      : $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1048576 )) MB"
+      ;;
+    Linux)
+      OS=linux
+      say "  发行版    : $( (. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-?}") || echo '?')"
+      say ""
+      warn "检测到 Linux —— 当前版本只做系统检测，构建/打包暂未支持（后续才出 DEB）"
+      exit 0
+      ;;
+    *)
+      OS=other
+      warn "未受支持的系统: $UNAME_S —— 仅检测"
+      exit 0
+      ;;
+  esac
+  local avail; avail=$(df -k . 2>/dev/null | awk 'NR==2{print $4}')
+  if [ -n "$avail" ]; then
+    say "  磁盘可用  : $(( avail / 1048576 )) GB"
+  fi
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+env_check() {
+  say ""
+  say "== 开发环境检查 =="
+  local missing=""
+  # Xcode CLT
+  if xcode-select -p >/dev/null 2>&1; then ok "Xcode CLT: $(xcode-select -p)"; else warn "缺 Xcode 命令行工具 → xcode-select --install"; missing="$missing clt"; fi
+  if have clang; then ok "clang: $(clang --version 2>/dev/null | head -1)"; else warn "缺 clang"; missing="$missing clang"; fi
+  local c=cmake
+  if have $c; then ok "cmake: $($c --version 2>/dev/null | head -1)"; else warn "缺 cmake → brew install cmake"; missing="$missing cmake"; fi
+  for t in git curl unzip iconv codesign; do
+    if have $t; then ok "$t: $(command -v $t)"; else warn "缺 $t"; missing="$missing $t"; fi
+  done
+  if have brew; then ok "Homebrew: $(brew --version 2>/dev/null | head -1)"; else warn "没装 Homebrew（要自动装依赖才需要）"; fi
+  # disk
+  local avail; avail=$(df -k . 2>/dev/null | awk 'NR==2{print $4}')
+  if [ -n "$avail" ] && [ "$avail" -lt 15000000 ] 2>/dev/null; then warn "磁盘可用 <15GB，可能不够构建用"; fi
+  if [ -n "$missing" ]; then
+    say ""
+    say "缺少: $missing"
+    if [ "$OPT_YES" = 1 ]; then
+      if ! have brew; then die "没有 Homebrew，无法自动安装。先装 Homebrew：https://brew.sh"; fi
+      local pkgs=""
+      case " $missing " in *" cmake "*) pkgs="$pkgs cmake" ;; esac
+      if [ -n "$pkgs" ]; then
+        say "→ brew install$pkgs"
+        if [ "$OPT_DRYRUN" = 0 ]; then brew install $pkgs || die "brew install 失败"; fi
+      fi
+      case " $missing " in *" clt "*) die "Xcode CLT 要手动: xcode-select --install" ;; esac
+    else
+      say "（加 --yes 可用 brew 自动装；或手动装上面的命令）"
+    fi
+  fi
+}
+
+# ---- APK: 只看内容，不看文件名 ----
+apk_manifest_text() {
+  unzip -p "$1" AndroidManifest.xml 2>/dev/null | iconv -f UTF-16LE -t UTF-8 2>/dev/null | tr -d '\000'
+}
+
+apk_probe() {
+  # $1 = path; 成功返回0并设置 APK_VERSION / APK_FP
+  local f=$1
+  local list
+  list=$(zipinfo -1 "$f" 2>/dev/null) || return 1
+  case "$list" in *AndroidManifest.xml*) ;; *) return 1 ;; esac
+  case "$list" in *lib/arm64-v8a/libminecraftpe.so*) ;; *) return 1 ;; esac
+  local txt; txt=$(apk_manifest_text "$f")
+  [ -n "$txt" ] || return 1
+  case "$txt" in *com.mojang.minecraftpe*) ;; *) return 1 ;; esac
+  # versionName 候选：取分段最多的版本号
+  local vers best="" nbest=0 v n
+  vers=$(printf '%s' "$txt" | grep -oE '[0-9]+(\.[0-9]+){2,3}' | sort -u)
+  for v in $vers; do
+    n=$(printf '%s' "$v" | tr -cd . | wc -c | tr -d ' ')
+    if [ "$n" -gt "$nbest" ]; then nbest=$n; best=$v; fi
+  done
+  APK_VERSION=$best
+  # 目录指纹：只看结构，不看文件名里的版本
+  APK_FP=""
+  case "$list" in *assets/assets/bootstrap_legacy.json*) APK_FP="${APK_FP}legacy " ;; esac
+  case "$list" in *assets/assets/tiers.bin*) APK_FP="${APK_FP}tiers " ;; esac
+  case "$list" in *assets/assets/shaders*) APK_FP="${APK_FP}shaders " ;; esac
+  return 0
+}
+
+version_gt() {
+  # $1 > $2 ? (dotted numeric compare, bash3.2 safe)
+  local a=$1 b=$2 i=1 x y
+  while [ $i -le 4 ]; do
+    x=$(printf '%s' "$a" | cut -d. -f$i); y=$(printf '%s' "$b" | cut -d. -f$i)
+    x=${x:-0}; y=${y:-0}
+    if [ "$x" -gt "$y" ] 2>/dev/null; then return 0; fi
+    if [ "$x" -lt "$y" ] 2>/dev/null; then return 1; fi
+    i=$((i+1))
+  done
+  return 1
+}
+
+find_apk() {
+  say ""
+  say "== 找 Minecraft APK =="
+  local cands="" f
+  if [ -n "$OPT_APK" ]; then
+    [ -f "$OPT_APK" ] || die "找不到: $OPT_APK"
+    cands="$OPT_APK"
+  else
+    for f in "$RUN_DIR"/*.apk "$RUN_DIR"/apks/*.apk; do
+      [ -f "$f" ] || continue
+      cands="$cands
+$f"
+    done
+  fi
+  [ -n "$(printf '%s' "$cands" | tr -d ' \n')" ] || die "运行目录没找到 .apk（放一个 Minecraft APK 在这，或 --apk 指定）"
+  local found=0 best="" bestver="" all=""
+  local IFS='
+'
+  for f in $cands; do
+    [ -n "$f" ] || continue
+    if apk_probe "$f"; then
+      found=$((found+1))
+      say "  APK: $f"
+      say "    → versionName=$APK_VERSION  指纹: $APK_FP"
+      all="${all}${APK_VERSION}|${f}
+"
+    else
+      warn "不是 Minecraft APK / 读不了: $f"
+    fi
+  done
+  unset IFS
+  [ "$found" -gt 0 ] || die "没找到有效的 Minecraft APK"
+  # 多个 apk: 默认选版本号最大的
+  local IFS2='
+'
+  for line in $all; do
+    v=${line%%|*}; f=${line#*|}
+    if [ -z "$best" ] || version_gt "$v" "$bestver"; then best=$f; bestver=$v; fi
+  done
+  unset IFS2
+  if [ "$found" -gt 1 ]; then say "（多个 APK，默认选最新 $bestver；用 --apk 指定别的）"; fi
+  CHOSEN_APK=$best; CHOSEN_VERSION=$bestver
+  say ""
+  say "→ 选中: $CHOSEN_APK (版本 $CHOSEN_VERSION)"
+}
+
+main() {
+  parse_args "$@"
+  detect_os
+  env_check
+  if [ "$OPT_CHECK" = 1 ]; then exit 0; fi
+  find_apk
+  say ""
+  say "流水线阶段: unpack → patch → build → package → verify（下一版接上）"
+  say "  APK: $CHOSEN_APK"
+  say "  version: $CHOSEN_VERSION"
+  say "  jobs: ${OPT_JOBS:-auto}"
+}
+main "$@"
