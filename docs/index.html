@@ -36,13 +36,13 @@
   @keyframes up { from { opacity:0; transform:translateY(16px);} to { opacity:1; transform:none;} }
 
   .topctrl { position: fixed; top: 14px; right: 18px; display: flex; gap: 6px; z-index: 60; }
-  .topctrl button { background: transparent; border: 0; padding: 7px; border-radius: 999px; cursor: pointer; color: var(--fg); display: inline-flex; align-items: center; justify-content: center; }
+  .topctrl button, .topctrl a { background: transparent; text-decoration: none; border: 0; padding: 7px; border-radius: 999px; cursor: pointer; color: var(--fg); display: inline-flex; align-items: center; justify-content: center; }
   .topctrl button:hover { background: var(--card); }
   .topctrl svg { width: 22px; height: 22px; display: block; }
   #langMenu { position: absolute; right: 0; top: 42px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 6px; display: flex; flex-direction: column; min-width: 150px; box-shadow: 0 12px 40px rgba(0,0,0,.18); }
   #langMenu[hidden] { display: none; }
-  #langMenu button { border: 0; background: transparent; padding: 7px 10px; text-align: left; font: inherit; font-size: 14px; color: inherit; cursor: pointer; border-radius: 8px; justify-content: flex-start; }
-  #langMenu button:hover, #langMenu button.on { background: var(--card); }
+  #langMenu a { text-decoration: none; border: 0; background: transparent; padding: 7px 10px; text-align: left; font: inherit; font-size: 14px; color: inherit; cursor: pointer; border-radius: 8px; justify-content: flex-start; }
+  #langMenu a:hover, #langMenu a.on { background: var(--card); }
 
   html[data-theme="dark"] { --bg:#000; --fg:#f5f5f7; --muted:#86868b; --line:#424245; --card:#1d1d1f; --blue:#2997ff; }
   html[data-theme="light"] { --bg:#fff; --fg:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7; --card:#f5f5f7; --blue:#0071e3; }
@@ -58,7 +58,7 @@
     <svg id="thMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>
   </button>
   <div id="langMenu" hidden>
-    <button data-l="zh-Hans">简体中文</button><button data-l="zh-Hant">繁體中文</button><button data-l="en">English</button><button data-l="ja">日本語</button><button data-l="fr">Français</button><button data-l="de">Deutsch</button><button data-l="ru">Русский</button><button data-l="es">Español</button><button data-l="it">Italiano</button>
+    <a data-l="zh-Hans" href="?lang=zh-Hans">简体中文</a><a data-l="zh-Hant" href="?lang=zh-Hant">繁體中文</a><a data-l="en" href="?lang=en">English</a><a data-l="ja" href="?lang=ja">日本語</a><a data-l="fr" href="?lang=fr">Français</a><a data-l="de" href="?lang=de">Deutsch</a><a data-l="ru" href="?lang=ru">Русский</a><a data-l="es" href="?lang=es">Español</a><a data-l="it" href="?lang=it">Italiano</a>
   </div>
 </div>
 <header class="hero">
@@ -116,9 +116,10 @@ fetch('https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main
   sync();
   document.getElementById('themeBtn').addEventListener('click',()=>{ root.dataset.theme=isDark()?'light':'dark'; localStorage.setItem('siteTheme',root.dataset.theme); sync(); });
   document.getElementById('langBtn').addEventListener('click',()=>{ const m=document.getElementById('langMenu'); m.hidden=!m.hidden; });
-  document.querySelectorAll('#langMenu button').forEach(b=>b.addEventListener('click',()=>{ localStorage.setItem('siteLang', b.dataset.l); const u=new URL(location.href); u.searchParams.set('lang', b.dataset.l); location.href=u.toString(); }));
+  document.querySelectorAll('#langMenu a').forEach(a=>{ a.href='?lang='+a.dataset.l+location.hash; });
   function rewrite(){ document.querySelectorAll('a[href^="report.html"]').forEach(a=>{ try{ const u=new URL(a.getAttribute('href'),location.href); u.searchParams.set('lang',window.siteLang); a.setAttribute('href',u.toString()); }catch(e){} }); }
-  document.querySelectorAll('#langMenu button').forEach(x=>x.classList.toggle('on',x.dataset.l===window.siteLang));
+  document.querySelectorAll('#langMenu a').forEach(x=>x.classList.toggle('on',x.dataset.l===window.siteLang));
+  try{ const ql=new URLSearchParams(location.search).get('lang'); if(ql) localStorage.setItem('siteLang',ql); }catch(e){}
   applySiteLang(); rewrite();
 })();
 </script>
