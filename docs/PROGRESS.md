@@ -76,3 +76,11 @@
   若主线程在等某个 V8 编译/任务 job，这些 worker 没有活干 → 任务没被排上或等的东西不是任务。
 
 Gameface Layout 线程 278/341 在 cvwait（空闲）。
+
+
+## Round3
+
+- 重启后 t+2s/7s/17s/32s 截图 sha 全部相同 → 画面从很早就**全黑**（此前叙述的“加载背景”其实是黑屏）
+- fbo-content-probe 从第一帧 sum=0；composed quad 的 tex 自早期起恒为 68（fallback lastGoodTex）
+- 资产文件总数 13137，asset open 累计 #26000（多次重复打开）；persona/__brarchive/pieces 共 64 个文件，停点总在 persona pieces 附近
+- 主线程最外层帧 0x12272cca0 / 0x122ce3f9c 用校准 base 后落在导出符号的 gap 里（无法命名）
