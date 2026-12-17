@@ -78,6 +78,8 @@ brew install cmake ninja python3
 ./scripts/make-dmg.sh "Minecraft 1.26.66.app"
 ```
 
+Linux (aarch64) 上 scripts/build-client.sh 会按平台自动转调 scripts/build-linux.sh（需 clang、GTK3、WebKit2GTK 4.1、libayatana-appindicator3-dev）。
+
 获取 APK 与提取游戏数据：
 
 ```bash

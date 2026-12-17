@@ -75,6 +75,8 @@ This repository only carries source, patches and build scripts.
 ## Build from source
 
 ```bash
+
+On Linux (aarch64), scripts/build-client.sh auto-detects the platform and runs scripts/build-linux.sh (needs clang, GTK3, WebKit2GTK 4.1 and libayatana-appindicator3-dev).
 brew install cmake ninja python3
 ./scripts/build-client.sh              # fetch + patch + compile
 ./scripts/build-app.sh /path/to/game   # produce .app

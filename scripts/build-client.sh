@@ -1,6 +1,11 @@
 #!/bin/bash
-# 编译 mcpelauncher 客户端（macOS / Apple Silicon）
+# 编译 mcpelauncher 客户端（自动检测平台: macOS / Linux）
 set -e
+case "$(uname -s)" in
+  Linux) exec "$(cd "$(dirname "$0")" && pwd)/build-linux.sh" "$@" ;;
+  Darwin) ;;
+  *) echo "Unsupported platform: $(uname -s)" >&2; exit 1 ;;
+esac
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="${WORK:-$REPO_DIR/src}"
 
