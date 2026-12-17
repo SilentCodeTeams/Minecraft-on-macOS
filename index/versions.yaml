@@ -11,7 +11,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.71/Minecraft-on-macOS-1.26.71-arm64.dmg
-    sha256: "3e5b3933564538fa8e9863b7655d39dd114110042372a7d4adbc0da3493443f5"
+    sha256: "0b86a661703a588f82b40037b587c08ef9b2f627e3d32b0064104a8dc5c3e9c5"
   - version: 1.19.83
     release_date: 2023-05-16
     channel: stable
