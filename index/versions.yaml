@@ -15,7 +15,7 @@ versions:
     linux:
       downloads:
         - https://gitcode.com/Silent-Studio-CN/Minecraft-on-Linux/releases/download/v1.26.71/Minecraft-on-Linux-1.26.71-arm64.tar.zst
-      sha256: "d3c7a39b3485962f73d8eb0731c1ecaefb6d4cc8aa7a6d9db479a098f97ab044"
+      sha256: "5ed6f440b0d48c086546a6db24758657409c0ae6dd96999f624cbbc8ee69bb70"
   - version: 1.19.83
     release_date: 2023-05-16
     channel: stable
