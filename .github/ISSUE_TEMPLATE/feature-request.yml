@@ -15,21 +15,21 @@ body:
     attributes:
       label: macOS 版本
       placeholder: "27.3"
-  - type: dropdown
+  - type: input
     id: chip
     attributes:
       label: 芯片
-      options: [Apple M4, Apple M3, Apple M2, Apple M1, 其他]
-  - type: dropdown
+      placeholder: "Apple M4 / Apple M3 / Apple M2 / Apple M1 / 其他"
+  - type: input
     id: backend
     attributes:
       label: 渲染后端
-      options: [Metal, OpenGL (ANGLE), 不确定]
-  - type: dropdown
+      placeholder: "Metal / OpenGL (ANGLE) / 不确定"
+  - type: input
     id: freq
     attributes:
       label: 复现频率
-      options: [每次都会, 有时会, 只遇到过一次, 不适用]
+      placeholder: "每次都会 / 有时会 / 只遇到过一次 / 不适用"
   - type: textarea
     id: what
     attributes:
