@@ -320,7 +320,10 @@ telemetry_ask() {
 }
 
 # ---- 流水线 ----
-short_version() { printf '%s' "$1" | awk -F. '{print $1"."$2"."$3}'; }
+short_version() {
+  # 1.26.71.1 → 1.26.71 (第 4 段 <=1 视为补丁位)；4 段 beta (1.26.70.26) 保留全名，避免和正式版撞目录
+  printf '%s' "$1" | awk -F. 'NF>=4 && ($4+0)<=1 {print $1"."$2"."$3; next} {print $0}'
+}
 
 stage_unpack() {
   say ""
@@ -374,6 +377,22 @@ stage_prepare() {
     die "MoltenVK libMoltenVK.dylib not found (brew install molten-vk)"
   fi
   ok "MoltenVK: $MOLTENVK_LIB"
+
+  # ---- libMallocRedirect (1.26.70+): mimalloc interposition 与 libc++_shared 的 system malloc 堆错配 ----
+  # 症状: SIGABRT "pointer being freed was not allocated"（std::string append）
+  # 处理: 把导出符号改名（malloc→mallod 等）；libc-shim 里有对应 alias → 统一走 system malloc
+  local mrr="$GAME_DIR/lib/arm64-v8a/libMallocRedirect.so"
+  if [ -f "$mrr" ]; then
+    if grep -q "mallod" "$mrr" 2>/dev/null; then
+      ok "$(L 'libMallocRedirect 已改名，跳过' 'libMallocRedirect already renamed')"
+    elif [ "$OPT_DRYRUN" = 1 ]; then
+      say "[dry-run] rename libMallocRedirect exports"
+    else
+      cp -p "$mrr" "$mrr.orig"
+      /usr/bin/perl -pi -e 's/malloc\x00/mallod\x00/g; s/free\x00/fref\x00/g; s/calloc\x00/callod\x00/g; s/realloc\x00/reallod\x00/g; s/strdup\x00/strduq\x00/g; s/memalign\x00/memaligo\x00/g; s/malloc_usable_size\x00/malloc_usable_sizf\x00/g' "$mrr"
+      ok "$(L '已打 libMallocRedirect 符号改名补丁（统一 system malloc）' 'libMallocRedirect symbol-rename patch applied')"
+    fi
+  fi
 }
 
 stage_build() {
@@ -420,8 +439,7 @@ export MCPE_EGL_BACKEND=vulkan
 export MCPE_FAKE_RENDERER="Adreno (TM) 740"
 # 1.26.71+: libminecraftpe 需要 FMOD::System::getVersion（宿主 libfmod.dylib 没有）→ 用游戏自带的 libfmod.so
 VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SELF/Contents/Info.plist" 2>/dev/null)"
-DF=""
-case "$VER" in 1.26.71*) DF="-df" ;; esac
+DF="-df"
 exec "$SELF/Contents/MacOS/mcpelauncher-client" -dg "$SELF/Contents/Resources/game" -fes $DF > /tmp/mc_app.log 2>&1
 EOS
   chmod +x "$APP_OUT/Contents/MacOS/MinecraftBedrock"

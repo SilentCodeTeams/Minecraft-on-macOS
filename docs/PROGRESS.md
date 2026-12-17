@@ -297,3 +297,16 @@ Gameface Layout 线程 278/341 在 cvwait（空闲）。
 6. **MAP_FIXED**：to_host_mmap_flags 把 MAP_FIXED 误写成 macOS 的 MAP_FILE（=0）→ 固定地址 mmap 失效 → __bzero 写 80MB PROT_NONE 区 → SIGBUS。改回 `ret |= MAP_FIXED`
 
 → 1.26.71 进主菜单（73 FPS）✅
+
+## Round20: 典型版本扫（bbk.endyun.ltd / OneDrive）+ 测试版
+
+来源：bbk.endyun.ltd（MC版本库）→ api.mcarc.top/search_version / get_version → /api/get_link → openlist.endyun.ltd/d/... (OneDrive 直链)
+
+典型正式版：1.19.83 / 1.20.81 / 1.21.132 / 26.0 / 26.40 / 26.70 全过；测试版：26.70.26 / 1.21.130.28 全过。
+
+ 새로 修的：
+- `-df` 无条件（所有版本都用游戏自带 libfmod.so）→ 1.19.83 的 `FMOD::System::getCPUUsage` 缺失
+- cocoa_proc_addr：EXT 别名要在 dlsym 之前 + dladdr 验真（macOS `dlsym(handle)` 找不到时会全局 flat lookup → Apple libGL.dylib 的 glQueryCounter）→ 1.20.81；也在 libEGL syms 加了 glQueryCounter→EXT wrapper
+- `g_mceSharedNotice` 加 copy（无 ARC → autoreleased NSString 存 static 后 dangling → NSAlert setInformativeText 偶发 SIGSEGV）→ 1.21.132、26.0
+- mcport stage_prepare 自动给 libMallocRedirect 打符号改名补丁（malloc→mallod 等；之前 1.26.71 手动）→ 26.70
+- short_version：4 段 beta 不再截断（1.26.70.26 不再和 1.26.70 撞目录）
