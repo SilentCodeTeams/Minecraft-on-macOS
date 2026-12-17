@@ -1,0 +1,11 @@
+{
+  "version": "1.21.130.28",
+  "channel": "beta",
+  "release_date": "2025-11-18",
+  "changelog": "changelog.md",
+  "resources": "resource/1.21.130.28/",
+  "requires": {
+    "os": "macOS 13+",
+    "arch": "arm64"
+  }
+}

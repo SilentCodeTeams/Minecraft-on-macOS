@@ -1,0 +1,11 @@
+{
+  "version": "1.21.132",
+  "channel": "stable",
+  "release_date": "2026-01-08",
+  "changelog": "changelog.md",
+  "resources": "resource/1.21.132/",
+  "requires": {
+    "os": "macOS 13+",
+    "arch": "arm64"
+  }
+}

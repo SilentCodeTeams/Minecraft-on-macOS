@@ -1,0 +1,11 @@
+{
+  "version": "1.19.83",
+  "channel": "stable",
+  "release_date": "2023-05-16",
+  "changelog": "changelog.md",
+  "resources": "resource/1.19.83/",
+  "requires": {
+    "os": "macOS 13+",
+    "arch": "arm64"
+  }
+}

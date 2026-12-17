@@ -1,0 +1,11 @@
+{
+  "version": "1.26.70.26",
+  "channel": "beta",
+  "release_date": "2026-11-17",
+  "changelog": "changelog.md",
+  "resources": "resource/1.26.70.26/",
+  "requires": {
+    "os": "macOS 13+",
+    "arch": "arm64"
+  }
+}
