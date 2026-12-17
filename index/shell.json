@@ -5,6 +5,7 @@
   "size": 1916609,
   "sha256": "832b6bfb62ae5d54d9d9c2a397553859dcf34ddfac374025034859ab91f96bd4",
   "urls": [
-    "https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/shell-v4/mcpelauncher-client-v4.zip"
+    "https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/shell/mcpelauncher-client-v4.zip",
+    "https://gitee.com/SilentStudio/Minecraft-on-macOS/raw/main/shell/mcpelauncher-client-v4.zip"
   ]
 }
