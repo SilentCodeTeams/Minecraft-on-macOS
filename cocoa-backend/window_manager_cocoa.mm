@@ -23,6 +23,8 @@ static void cocoa_polygon_mode_shim(unsigned int face, unsigned int mode) {
 }
 
 static void* cocoa_proc_addr(const char* name) {
+    bool qcdbg = strstr(name, "QueryCounter") != nullptr;
+    if (qcdbg) fprintf(stderr, "QC_PROC name=%s\n", name);
     // 特例：多边形模式（见上方注释）
     if (strcmp(name, "glPolygonMode") == 0) {
         if (!g_anglePolygonMode) {
@@ -34,7 +36,17 @@ static void* cocoa_proc_addr(const char* name) {
 
     // 1) ANGLE 自己的 eglGetProcAddress（最权威）
     void* p = (void*)eglGetProcAddress(name);
+    if (qcdbg) fprintf(stderr, "QC eglGetProcAddress -> %p\n", p);
     if (p) return p;
+
+    // 1b) EXT 别名兜底（必须在 dlsym(handle) 之前！macOS 的 dlsym(handle) 找不到符号时
+    //     会回退全局 flat lookup → 命中 Apple libGL 的同名符号 → 没有 CGL 上下文 → 崩）
+    if (!strstr(name, "EXT") && !strstr(name, "ANGLE")) {
+        std::string extn = std::string(name) + "EXT";
+        void* pe = (void*)eglGetProcAddress(extn.c_str());
+        if (qcdbg) fprintf(stderr, "QC eglGetProcAddress(EXT) -> %p\n", pe);
+        if (pe) return pe;
+    }
 
     // 2) 直接从 ANGLE 的 libGLESv2 取符号
     //    注意：必须在 RTLD_DEFAULT 之前！否则像 glPolygonMode 这类同名符号
@@ -48,11 +60,19 @@ static void* cocoa_proc_addr(const char* name) {
     }
     if (gles_handle) {
         p = dlsym(gles_handle, name);
-        if (p) return p;
+        if (qcdbg) { fprintf(stderr, "QC gles dlsym -> %p\n", p); if (p) { Dl_info di; if (dladdr(p, &di)) fprintf(stderr, "QC dlsym src %s\n", di.dli_fname); } }
+        if (p) {
+            Dl_info di;
+            bool ok = dladdr(p, &di) && di.dli_fname && (strstr(di.dli_fname, "libGLESv2") || strstr(di.dli_fname, "libEGL"));
+            if (ok) return p;
+            p = nullptr;   // 全局 flat lookup 摸到 Apple libGL → 不接受
+        }
     }
 
     // 3) 最后才查全局符号表（可能命中系统库）
-    return dlsym(RTLD_DEFAULT, name);
+    void* qcdef = dlsym(RTLD_DEFAULT, name);
+    if (qcdbg) fprintf(stderr, "QC RTLD_DEFAULT -> %p\n", qcdef);
+    return qcdef;
 }
 
 CocoaWindowManager::CocoaWindowManager() {

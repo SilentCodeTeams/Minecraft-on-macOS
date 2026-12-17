@@ -3,11 +3,74 @@
 // （Metal / MoltenVK surface 都只接受 NSView / CAMetalLayer），传 X11 Window 会崩溃。
 
 #include <sys/sysctl.h>
+#include <string>
 #import <Cocoa/Cocoa.h>
 #import <IOSurface/IOSurface.h>
 #import <CoreFoundation/CoreFoundation.h>
 #include <CommonCrypto/CommonDigest.h>
 #include <dispatch/dispatch.h>
+static void* gFpsOverlayView = nullptr;
+
+// ---- 跨版本共享配置：~/Library/Caches/MinecraftonmacOS/clientversion/settings.plist ----
+static std::string readSavedBackend();
+static void saveBackend(const std::string& backend);
+static NSString* g_mceSharedNotice = nil;
+static bool g_mceSharedNoticeShown = false;
+static bool g_mceStartupNoticesDone = false;
+
+static NSArray* mceSharedSettingKeys(void) {
+    return @[@"MCELanguage", @"MCESeenPrivacyVersion", @"MCESideCell",
+             @"MCEFpsEnabled", @"MCEFpsBgAlpha", @"MCEFpsFontSize", @"MCEFpsFontKind",
+             @"MCEFpsColorR", @"MCEFpsColorG", @"MCEFpsColorB",
+             @"MCEFpsPosXRatio", @"MCEFpsPosYRatio",
+             @"MCEUsageStatsEnabled", @"MCEUsageStatsConsentTime"];
+}
+static NSString* mceSharedSettingsPath(void) {
+    return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches/MinecraftonmacOS/clientversion/settings.plist"];
+}
+static void mceSharedSettingsWrite(void) {
+    NSUserDefaults* d = [NSUserDefaults standardUserDefaults];
+    NSMutableDictionary* m = [NSMutableDictionary dictionary];
+    for (NSString* k in mceSharedSettingKeys()) { id v = [d objectForKey:k]; if (v) m[k] = v; }
+    NSString* cur = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    if (cur) m[@"__writer"] = cur;
+    NSString* path = mceSharedSettingsPath();
+    [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
+                              withIntermediateDirectories:YES attributes:nil error:nil];
+    [m writeToFile:path atomically:YES];
+}
+static void mceSharedSettingsAdopt(void) {
+    NSUserDefaults* d = [NSUserDefaults standardUserDefaults];
+    NSFileManager* fm = [NSFileManager defaultManager];
+    BOOL fresh = ([d objectForKey:@"MCEFpsEnabled"] == nil && [d objectForKey:@"MCELanguage"] == nil);
+    NSDictionary* shared = [NSDictionary dictionaryWithContentsOfFile:mceSharedSettingsPath()];
+    if (shared.count) {
+        for (NSString* k in mceSharedSettingKeys()) { if (shared[k]) [d setObject:shared[k] forKey:k]; }
+        [d synchronize];
+        if (fresh) g_mceSharedNotice = [[NSString stringWithFormat:@"已自动沿用 %@ 版本的配置（语言、帧率显示等）。", shared[@"__writer"] ?: @"其它"] copy];
+        return;
+    }
+    NSString* prefs = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Preferences"];
+    NSString* selfId = [[NSBundle mainBundle] bundleIdentifier];
+    NSDictionary* best = nil; NSDate* bestDate = nil; NSString* bestVer = nil;
+    for (NSString* f in [fm contentsOfDirectoryAtPath:prefs error:nil]) {
+        if (![f hasPrefix:@"cn.silentstudio.minecraftbedrock.mac."] || ![f hasSuffix:@".plist"]) continue;
+        NSString* dom = [f substringToIndex:f.length - 6];
+        if (selfId && [dom isEqualToString:selfId]) continue;
+        NSString* fp = [prefs stringByAppendingPathComponent:f];
+        NSDictionary* pd = [NSDictionary dictionaryWithContentsOfFile:fp];
+        if (!pd[@"MCEFpsEnabled"] && !pd[@"MCELanguage"]) continue;
+        NSDate* date = [[fm attributesOfItemAtPath:fp error:nil] objectForKey:NSFileModificationDate];
+        if (!bestDate || [date compare:bestDate] == NSOrderedDescending) { best = pd; bestDate = date; bestVer = [dom lastPathComponent]; }
+    }
+    if (best) {
+        for (NSString* k in mceSharedSettingKeys()) { if (best[k]) [d setObject:best[k] forKey:k]; }
+        [d synchronize];
+        mceSharedSettingsWrite();
+        g_mceSharedNotice = [[NSString stringWithFormat:@"已自动沿用其它版本的配置（来自 %@ 的偏好设置：语言、帧率显示等）。", bestVer ?: @"?"] copy];
+    }
+}
+
 
 // 由 mcpelauncher-core（minecraft_utils.cpp）提供：游戏最后渲染的离屏 FBO 及尺寸
 extern "C" int mcpe_last_offscreen_fbo();
@@ -243,18 +306,34 @@ int modsFromFlags(NSEventModifierFlags flags) {
 // ---------- 鼠标 ----------
 - (NSPoint)localPoint:(NSEvent*)event {
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
-    return p;
+    // 游戏用「像素」坐标（drawable 尺寸 = point * backingScale），鼠标事件是 point
+    CGFloat sc = self.window ? self.window.backingScaleFactor : 1.0;
+    return NSMakePoint(p.x * sc, p.y * sc);
 }
 
-- (void)mouseDown:(NSEvent*)e        { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,0,true);} }
-- (void)mouseUp:(NSEvent*)e          { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,0,false);} }
-- (void)rightMouseDown:(NSEvent*)e   { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,1,true);} }
-- (void)rightMouseUp:(NSEvent*)e     { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,1,false);} }
-- (void)otherMouseDown:(NSEvent*)e   { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,(int)[e buttonNumber],true);} }
-- (void)otherMouseUp:(NSEvent*)e     { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,(int)[e buttonNumber],false);} }
+// Android 按钮号：左=1 右=2 中=3（与 SDL3 窗口一致）；Cocoa buttonNumber 是 0 基
+- (int)androidButton:(NSEvent*)e {
+    NSInteger b = [e buttonNumber];
+    if (b == 0) return 1;
+    if (b == 1) return 2;
+    if (b == 2) return 3;
+    return 8 + (int)b - 3;
+}
+- (void)mouseDown:(NSEvent*)e        { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,1,true);} }
+- (void)mouseUp:(NSEvent*)e          { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,1,false);} }
+- (void)rightMouseDown:(NSEvent*)e   { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,2,true);} }
+- (void)rightMouseUp:(NSEvent*)e     { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,2,false);} }
+- (void)otherMouseDown:(NSEvent*)e   { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,[self androidButton:e],true);} }
+- (void)otherMouseUp:(NSEvent*)e     { if (owner) { NSPoint p=[self localPoint:e]; owner->handleMouseButton(p.x,p.y,[self androidButton:e],false);} }
 
 - (void)mouseMoved:(NSEvent*)e {
     if (!owner) return;
+    if (owner->getCursorDisabled()) {
+        // 光标锁定时：用相对位移（NSEvent delta），游戏转视角用 onMouseRelativePosition
+        CGFloat sc = self.window ? self.window.backingScaleFactor : 1.0;
+        owner->handleMouseMove([e deltaX] * sc, [e deltaY] * sc, true);
+        return;
+    }
     NSPoint p = [self localPoint:e];
     owner->handleMouseMove(p.x, p.y, false);
 }
@@ -324,6 +403,105 @@ int modsFromFlags(NSEventModifierFlags flags) {
     return r;
 }
 
+@end
+
+// ---- FPS 悬浮层（右上角，可拖动） ----
+@interface MCEFlippedView : NSView
+@end
+@implementation MCEFlippedView
+- (BOOL)isFlipped { return YES; }
+@end
+
+@interface MCEFpsOverlayView : NSView {
+    double fpsValue;
+}
+- (void)setFps:(double)fps;
+- (void)refreshStyle;
+- (void)saveFpsPosition;
+@end
+@implementation MCEFpsOverlayView
+- (instancetype)initWithFrame:(NSRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        fpsValue = 0;
+        [self setAutoresizingMask:NSViewNotSizable];
+        NSPanGestureRecognizer* pan = [[NSPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
+        [self addGestureRecognizer:pan];
+        [self refreshStyle];
+    }
+    return self;
+}
+- (BOOL)acceptsFirstMouse:(NSEvent*)ev { (void)ev; return YES; }
+- (void)refreshStyle {
+    NSUserDefaults* d = [NSUserDefaults standardUserDefaults];
+    BOOL en = [d objectForKey:@"MCEFpsEnabled"] ? [d boolForKey:@"MCEFpsEnabled"] : NO;
+    double fs = [d objectForKey:@"MCEFpsFontSize"] ? [d doubleForKey:@"MCEFpsFontSize"] : 12.0;
+    CGFloat nh = fs + 12.0, nw = fs * 5.5;
+    NSView* pv = [self superview];
+    CGFloat nx = self.frame.origin.x, ny = self.frame.origin.y;
+    if (pv) {
+        CGFloat maxx = pv.bounds.size.width - nw, maxy = pv.bounds.size.height - nh;
+        if (maxx < 0) maxx = 0; if (maxy < 0) maxy = 0;
+        double rx = [d objectForKey:@"MCEFpsPosXRatio"] ? [d doubleForKey:@"MCEFpsPosXRatio"] : -1.0;
+        double ry = [d objectForKey:@"MCEFpsPosYRatio"] ? [d doubleForKey:@"MCEFpsPosYRatio"] : -1.0;
+        if (rx < 0 || ry < 0) { nx = maxx - 8; ny = 8; }   // 默认 右上角（flipped 坐标）
+        else { nx = rx * maxx; ny = ry * maxy; }
+    }
+    [self setFrame:NSMakeRect(nx, ny, nw, nh)];
+    [self setHidden:!en];
+    [self setNeedsDisplay:YES];
+}
+- (void)saveFpsPosition {
+    NSView* pv = [self superview];
+    if (!pv) return;
+    CGFloat maxx = pv.bounds.size.width - self.frame.size.width;
+    CGFloat maxy = pv.bounds.size.height - self.frame.size.height;
+    double rx = maxx > 0 ? self.frame.origin.x / maxx : 0.0;
+    double ry = maxy > 0 ? self.frame.origin.y / maxy : 0.0;
+    [[NSUserDefaults standardUserDefaults] setDouble:rx forKey:@"MCEFpsPosXRatio"];
+    [[NSUserDefaults standardUserDefaults] setDouble:ry forKey:@"MCEFpsPosYRatio"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+        mceSharedSettingsWrite();
+}
+- (void)setFps:(double)fps {
+    if (fabs(fps - fpsValue) < 0.3) return;
+    fpsValue = fps;
+    [self setNeedsDisplay:YES];
+}
+- (void)handlePan:(NSPanGestureRecognizer*)g {
+    NSView* pv = [self superview];
+    if (!pv) return;
+    NSPoint t = [g translationInView:pv];
+    NSRect f = [self frame];
+    f.origin.x += t.x; f.origin.y += t.y;
+    if (f.origin.x < 0) f.origin.x = 0;
+    if (f.origin.y < 0) f.origin.y = 0;
+    if (f.origin.x > pv.bounds.size.width - f.size.width) f.origin.x = pv.bounds.size.width - f.size.width;
+    if (f.origin.y > pv.bounds.size.height - f.size.height) f.origin.y = pv.bounds.size.height - f.size.height;
+    [self setFrame:f];
+    [g setTranslation:NSZeroPoint inView:pv];
+    if (g.state == NSGestureRecognizerStateEnded) [self saveFpsPosition];
+}
+- (void)drawRect:(NSRect)dirty {
+    (void)dirty;
+    NSUserDefaults* d = [NSUserDefaults standardUserDefaults];
+    double bgA = [d objectForKey:@"MCEFpsBgAlpha"] ? [d doubleForKey:@"MCEFpsBgAlpha"] : 0.55;
+    double fs = [d objectForKey:@"MCEFpsFontSize"] ? [d doubleForKey:@"MCEFpsFontSize"] : 12.0;
+    double cr = [d objectForKey:@"MCEFpsColorR"] ? [d doubleForKey:@"MCEFpsColorR"] : 1.0;
+    double cg = [d objectForKey:@"MCEFpsColorG"] ? [d doubleForKey:@"MCEFpsColorG"] : 1.0;
+    double cb = [d objectForKey:@"MCEFpsColorB"] ? [d doubleForKey:@"MCEFpsColorB"] : 1.0;
+    BOOL sysFont = [[d stringForKey:@"MCEFpsFontKind"] isEqualToString:@"system"];
+    [[NSColor colorWithCalibratedWhite:0.0 alpha:bgA] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:[self bounds] xRadius:6.0 yRadius:6.0] fill];
+    NSString* s = [NSString stringWithFormat:@"%.0f FPS", fpsValue];
+    NSColor* tc = [NSColor colorWithCalibratedRed:cr green:cg blue:cb alpha:1.0];
+    NSFont* font = sysFont ? [NSFont systemFontOfSize:fs weight:NSFontWeightSemibold]
+                           : [NSFont monospacedDigitSystemFontOfSize:fs weight:NSFontWeightSemibold];
+    NSDictionary* attrs = @{ NSFontAttributeName: font, NSForegroundColorAttributeName: tc };
+    NSSize sz = [s sizeWithAttributes:attrs];
+    NSPoint pt = NSMakePoint((self.bounds.size.width - sz.width) / 2.0, (self.bounds.size.height - sz.height) / 2.0);
+    [s drawAtPoint:pt withAttributes:attrs];
+}
 @end
 
 // ============================ NSWindow 委托 ============================
@@ -690,9 +868,9 @@ static const MceLangStr kMceLangStr[] = {
     { "ru", "about_win", "О %@" },
     { "es", "about_win", "Acerca de %@" },
     { "it", "about_win", "Informazioni su %@" },
-    { "zh-Hans", "version_line", "版本 %@ · macOS · Apple Silicon" },
+    { "zh-Hans", "version_line", "游戏版本 %@ · macOS · Apple Silicon" },
     { "zh-Hant", "version_line", "版本 %@ · macOS · Apple Silicon" },
-    { "en", "version_line", "Version %@ · macOS · Apple Silicon" },
+    { "en", "version_line", "Game version %@ · macOS · Apple Silicon" },
     { "ja", "version_line", "バージョン %@ · macOS · Apple Silicon" },
     { "fr", "version_line", "Version %@ · macOS · Apple Silicon" },
     { "de", "version_line", "Version %@ · macOS · Apple Silicon" },
@@ -726,9 +904,11 @@ static const MceLangStr kMceLangStr[] = {
     { "ru", "privacy", "Политика конфиденциальности" },
     { "es", "privacy", "Política de privacidad" },
     { "it", "privacy", "Informativa sulla privacy" },
-    { "zh-Hans", "disclaimer", "本产品与 Mojang Synergies AB 及 Microsoft 无关。\nMinecraft 是 Mojang Synergies AB 的商标。" },
+    { "zh-Hans", "unofficial_credit", "非官方 macOS 兼容层 · SilentStudio" },
+    { "en", "unofficial_credit", "Unofficial macOS compatibility layer · SilentStudio" },
+    { "zh-Hans", "disclaimer", "本应用是 SilentStudio 开发的非官方 macOS 兼容层，与 Mojang Synergies AB 及 Microsoft 无任何关联，亦未获授权。\nMinecraft 是 Mojang Synergies AB 的商标。" },
     { "zh-Hant", "disclaimer", "本產品與 Mojang Synergies AB 及 Microsoft 無關。\nMinecraft 是 Mojang Synergies AB 的商標。" },
-    { "en", "disclaimer", "This product is not affiliated with Mojang Synergies AB or Microsoft.\nMinecraft is a trademark of Mojang Synergies AB." },
+    { "en", "disclaimer", "This app is an unofficial macOS compatibility layer by SilentStudio. Not affiliated with, endorsed by, or authorized by Mojang Synergies AB or Microsoft.\nMinecraft is a trademark of Mojang Synergies AB." },
     { "ja", "disclaimer", "本製品は Mojang Synergies AB および Microsoft とは無関係です。\nMinecraft は Mojang Synergies AB の商標です。" },
     { "fr", "disclaimer", "Ce produit n'est ni affilié à Mojang Synergies AB ni à Microsoft.\nMinecraft est une marque de Mojang Synergies AB." },
     { "de", "disclaimer", "Dieses Produkt steht in keiner Verbindung zu Mojang Synergies AB oder Microsoft.\nMinecraft ist eine Marke von Mojang Synergies AB." },
@@ -860,11 +1040,98 @@ static const MceLangStr kMceLangStr[] = {
     { "zh-Hans", "open_source_licenses", "开源许可与致谢" },
     { "zh-Hant", "open_source_licenses", "開源授權與致謝" },
     { "en", "open_source_licenses", "Open Source Licenses" },
+    { "zh-Hans", "tab_fps", "帧率" },
+    { "zh-Hant", "tab_fps", "幀率" },
+    { "en", "tab_fps", "FPS" },
+    { "zh-Hans", "fps_show", "显示帧率" },
+    { "en", "fps_show", "Show FPS" },
+    { "zh-Hans", "fps_bg", "背景不透明度" },
+    { "en", "fps_bg", "Background opacity" },
+    { "zh-Hans", "fps_size", "字号" },
+    { "en", "fps_size", "Font size" },
+    { "zh-Hans", "fps_font", "字体" },
+    { "en", "fps_font", "Font" },
+    { "zh-Hans", "fps_font_mono", "等宽数字" },
+    { "en", "fps_font_mono", "Monospaced digits" },
+    { "zh-Hans", "fps_font_system", "系统字体" },
+    { "en", "fps_font_system", "System font" },
+    { "zh-Hans", "fps_color", "文字颜色" },
+    { "en", "fps_color", "Text color" },
+    { "zh-Hans", "fps_hint", "在游戏画面上拖动帧率框可以换位置。" },
+    { "en", "fps_hint", "Drag the FPS box on the game view to move it." },
+    { "zh-Hans", "tab_accessibility", "辅助功能" },
+    { "zh-Hant", "tab_accessibility", "輔助功能" },
+    { "en", "tab_accessibility", "Accessibility" },
+    { "zh-Hans", "fps_row_title", "帧率显示" },
+    { "zh-Hant", "fps_row_title", "幀率顯示" },
+    { "en", "fps_row_title", "FPS display" },
+    { "zh-Hans", "render_route", "渲染路线" },
+    { "en", "render_route", "Render route" },
+    { "zh-Hans", "render_route_stable", "稳定" },
+    { "en", "render_route_stable", "Stable" },
+    { "zh-Hans", "render_route_perf", "性能" },
+    { "en", "render_route_perf", "Performance" },
+    { "zh-Hans", "render_route_saved", "渲染路线已保存，下次启动生效。" },
+    { "en", "render_route_saved", "Render route saved. Takes effect next launch." },
 };
 
+static NSString* mceLangFromCountryCode(NSString* cc) {
+    // 中英优先：其余地区默认英文，其他语言交给社区翻译（见 docs/TRANSLATIONS.md）
+    if (!cc.length) return nil;
+    cc = [cc uppercaseString];
+    if ([cc isEqualToString:@"CN"]) return @"zh-Hans";
+    if ([cc isEqualToString:@"TW"] || [cc isEqualToString:@"HK"] || [cc isEqualToString:@"MO"]) return @"zh-Hant";
+    return @"en";
+}
+
+static NSString* mceFetchCountryFromIP(void) {
+    __block NSString* cc = nil;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://www.cloudflare.com/cdn-cgi/trace"]];
+    [req setTimeoutInterval:2];
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData* d, NSURLResponse* r, NSError* e) {
+        if (d) {
+            NSString* txt = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding];
+            for (NSString* line in [txt componentsSeparatedByString:@"\n"]) {
+                if ([line hasPrefix:@"loc="] && line.length >= 6) { cc = [line substringFromIndex:4]; break; }
+            }
+        }
+        dispatch_semaphore_signal(sem);
+    }] resume];
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)));
+    if (cc.length) return cc;
+    dispatch_semaphore_t sem2 = dispatch_semaphore_create(0);
+    NSMutableURLRequest* req2 = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://ipapi.co/json/"]];
+    [req2 setTimeoutInterval:2];
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req2 completionHandler:^(NSData* d, NSURLResponse* r2, NSError* e) {
+        if (d) {
+            id j = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+            if ([j isKindOfClass:[NSDictionary class]]) cc = ((NSDictionary*)j)[@"country_code"];
+        }
+        dispatch_semaphore_signal(sem2);
+    }] resume];
+    dispatch_semaphore_wait(sem2, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)));
+    return cc;
+}
+
+static void mceDetectLanguageFromIP(void) {
+    NSUserDefaults* ud = [NSUserDefaults standardUserDefaults];
+    if ([ud stringForKey:@"MCELanguageAuto"].length) return;
+    NSString* cc = mceFetchCountryFromIP();
+    if (!cc.length) return;
+    NSString* lang = mceLangFromCountryCode(cc);
+    [ud setObject:lang forKey:@"MCELanguageAuto"];
+    fprintf(stderr, "MCE: IP locale %s -> language %s\n", [cc UTF8String], [lang UTF8String]);
+}
+
 static const char* mceLangCode(void) {
-    NSString* pref = [[NSUserDefaults standardUserDefaults] stringForKey:@"MCELanguage"];
+    static bool ipTried = false;
+    NSUserDefaults* ud = [NSUserDefaults standardUserDefaults];
+    NSString* pref = [ud stringForKey:@"MCELanguage"];
     if (pref.length) return [pref UTF8String];
+    if (!ipTried) { ipTried = true; mceDetectLanguageFromIP(); }
+    NSString* autoL = [ud stringForKey:@"MCELanguageAuto"];
+    if (autoL.length) return [autoL UTF8String];
     NSArray* langs = [NSLocale preferredLanguages];
     NSString* l = langs.count ? langs[0] : @"en";
     if ([l hasPrefix:@"zh-Hant"] || [l hasPrefix:@"zh-TW"] || [l hasPrefix:@"zh-HK"] || [l hasPrefix:@"zh-MO"]) return "zh-Hant";
@@ -888,6 +1155,36 @@ static NSString* mceL(const char* key) {
     }
     return en ? [NSString stringWithUTF8String:en] : [NSString stringWithUTF8String:key];
 }
+
+
+// ---- update download controller (multi-range + cancel) ----
+@interface MCEUpdateDownloadCtl : NSObject
+@property (nonatomic, strong) NSWindow* win;
+@property (nonatomic, strong) NSProgressIndicator* bar;
+@property (nonatomic, strong) NSTextField* spd;
+@property (nonatomic, strong) NSMutableArray* tasks;
+@property (nonatomic, strong) NSArray* parts;
+@property (nonatomic, strong) NSDictionary* info;
+@property (nonatomic, copy) NSString* urlStr;
+@property (nonatomic, assign) long long total;
+@property (nonatomic, assign) int doneCount;
+@property (nonatomic, assign) BOOL cancelled;
+@property (nonatomic, strong) NSTimer* timer;
+- (void)cancel:(id)sender;
+@end
+
+@implementation MCEUpdateDownloadCtl
+- (void)cancel:(id)sender {
+    if (self.cancelled) return;
+    self.cancelled = YES;
+    for (NSURLSessionTask* t in self.tasks) [t cancel];
+    [self.timer invalidate]; self.timer = nil;
+    if (self.parts.count) [[NSFileManager defaultManager] removeItemAtPath:[(NSString*)self.parts[0] stringByDeletingLastPathComponent] error:nil];
+    [self.win orderOut:nil];
+}
+@end
+
+static NSMutableArray* g_mceUpdateCtls = nil;
 
 @implementation MCEAppMenuHandler
 - (void)showAbout:(id)sender {
@@ -922,7 +1219,7 @@ static NSString* mceL(const char* key) {
     [title setFont:[NSFont systemFontOfSize:22 weight:NSFontWeightSemibold]];
     [st addArrangedSubview:title];
 
-    NSTextField* by = [NSTextField labelWithString:@"SilentStudio · SilentGameDev"];
+    NSTextField* by = [NSTextField labelWithString:mceL("unofficial_credit")];
     [by setFont:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium]];
     [st addArrangedSubview:by];
 
@@ -1110,6 +1407,7 @@ static NSString* mceSHA256Hex(const char* str) {
     if (sig) {
         [[NSUserDefaults standardUserDefaults] setObject:sig forKey:@"MCESeenPrivacyVersion"];
         [[NSUserDefaults standardUserDefaults] synchronize];
+        mceSharedSettingsWrite();
     }
     [(NSWindow*)[(NSButton*)sender window] orderOut:nil];
 }
@@ -1413,6 +1711,48 @@ static BOOL g_mceLicCN = YES;
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"https://github.com/SilentCodeTeams/Minecraft-on-macOS/blob/main/LICENSE-NOTES.md"]];
 }
 
+
+static NSString* mceFindInstalledVersion(NSString* version) {
+    NSString* cur = [[[NSBundle mainBundle] bundlePath] stringByStandardizingPath];
+    NSMutableArray* dirs = [NSMutableArray array];
+    [dirs addObject:[cur stringByDeletingLastPathComponent]];
+    [dirs addObject:@"/Applications"];
+    [dirs addObject:[NSHomeDirectory() stringByAppendingPathComponent:@"Applications"]];
+    NSFileManager* fm = [NSFileManager defaultManager];
+    for (NSString* dir in dirs) {
+        NSArray* items = [fm contentsOfDirectoryAtPath:dir error:nil];
+        for (NSString* it in items) {
+            if (![[it lowercaseString] hasSuffix:@".app"]) continue;
+            NSString* p = [[dir stringByAppendingPathComponent:it] stringByStandardizingPath];
+            if ([p isEqualToString:cur]) continue;
+            NSDictionary* pl = [NSDictionary dictionaryWithContentsOfFile:[p stringByAppendingPathComponent:@"Contents/Info.plist"]];
+            NSString* v = pl[@"CFBundleShortVersionString"];
+            if ([v isKindOfClass:[NSString class]] && mceCompareVersion(v, version) == NSOrderedSame) return p;
+        }
+    }
+    return nil;
+}
+
+static NSString* mceFileSHA256(NSString* path) {
+    NSFileHandle* fh = [NSFileHandle fileHandleForReadingAtPath:path];
+    if (!fh) return nil;
+    CC_SHA256_CTX ctx;
+    CC_SHA256_Init(&ctx);
+    for (;;) {
+        @autoreleasepool {
+            NSData* d = [fh readDataOfLength:(1u << 20)];
+            if (!d || d.length == 0) break;
+            CC_SHA256_Update(&ctx, d.bytes, (CC_LONG)d.length);
+        }
+    }
+    [fh closeFile];
+    unsigned char md[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final(md, &ctx);
+    NSMutableString* out = [NSMutableString stringWithCapacity:64];
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [out appendFormat:@"%02x", md[i]];
+    return out;
+}
+
 static NSComparisonResult mceCompareVersion(NSString* a, NSString* b) {
     NSArray* pa = [a componentsSeparatedByString:@"."];
     NSArray* pb = [b componentsSeparatedByString:@"."];
@@ -1430,15 +1770,28 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
     NSMutableArray* out = [NSMutableArray array];
     NSArray* lines = [text componentsSeparatedByString:@"\n"];
     NSMutableDictionary* cur = nil;
+    NSMutableArray* curDownloadList = nil;
+    NSUInteger curIndent = 0;
     BOOL inVersions = NO;
     for (NSString* raw in lines) {
+        NSUInteger ind = 0;
+        while (ind < raw.length) { unichar ch = [raw characterAtIndex:ind]; if (ch == ' ' || ch == '\t') ind++; else break; }
         NSString* line = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (line.length == 0 || [line hasPrefix:@"#"]) continue;
         if ([line hasPrefix:@"versions:"]) { inVersions = YES; continue; }
         if (!inVersions) continue;
         if ([line hasPrefix:@"- "]) {
+            if (curDownloadList && ind > curIndent) {
+                NSString* dv = [[line substringFromIndex:2] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+                if (dv.length >= 2 && [dv hasPrefix:@"\""] && [dv hasSuffix:@"\""])
+                    dv = [dv substringWithRange:NSMakeRange(1, dv.length - 2)];
+                if (dv.length) [curDownloadList addObject:dv];
+                continue;
+            }
             cur = [NSMutableDictionary dictionary];
             [out addObject:cur];
+            curDownloadList = nil;
+            curIndent = ind;
             line = [line substringFromIndex:2];
         }
         if (!cur) continue;
@@ -1448,6 +1801,12 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
         NSString* v = [[line substringFromIndex:c.location + 1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
         if (v.length >= 2 && [v hasPrefix:@"\""] && [v hasSuffix:@"\""])
             v = [v substringWithRange:NSMakeRange(1, v.length - 2)];
+        if ([k isEqualToString:@"downloads"] && v.length == 0) {
+            curDownloadList = [NSMutableArray array];
+            cur[k] = curDownloadList;
+            continue;
+        }
+        curDownloadList = nil;
         if (k.length) cur[k] = v;
     }
     return out;
@@ -1473,8 +1832,25 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
     [w makeKeyAndOrderFront:nil];
 
     NSTimeInterval t0 = [NSDate timeIntervalSinceReferenceDate];
-    NSURL* url = [NSURL URLWithString:[NSString stringWithFormat:@"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/index/versions.yaml?t=%ld", (long)time(NULL)]];
-    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:url];
+    NSArray* urls = @[
+        @"https://gitee.com/SilentStudio/Minecraft-on-macOS/raw/main/index/versions.yaml",
+        @"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/index/versions.yaml"
+    ];
+    [self mceTryUpdateIndex:urls at:0 window:w t0:t0 lastError:nil];
+}
+
+- (void)mceTryUpdateIndex:(NSArray*)urls at:(NSUInteger)idx window:(NSWindow*)w t0:(NSTimeInterval)t0 lastError:(NSString*)lastErr {
+    if (idx >= urls.count) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [w orderOut:nil];
+            [self updateCheckResult:nil error:(lastErr.length ? lastErr : @"网络错误")];
+            g_mcePolicyStartupMode = NO;
+            [self checkPrivacyPolicyUpdateMode:NO];
+        });
+        return;
+    }
+    NSString* us = [NSString stringWithFormat:@"%@?t=%ld", urls[idx], (long)time(NULL)];
+    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:us]];
     [req setTimeoutInterval:15];
     [req setValue:@"Minecraft-on-macOS" forHTTPHeaderField:@"User-Agent"];
     NSURLSessionDataTask* task = [[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
@@ -1486,10 +1862,14 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
             vs = mceParseVersionsYAML(text);
             if (!vs.count) em = @"版本索引为空，或解析失败";
         } else em = @"无响应";
+        if (!vs.count) {
+            [self mceTryUpdateIndex:urls at:idx + 1 window:w t0:t0 lastError:em];
+            return;
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             dispatch_block_t work = ^{
                 [w orderOut:nil];
-                [self updateCheckResult:vs error:em];
+                [self updateCheckResult:vs error:nil];
                 g_mcePolicyStartupMode = NO;
                 [self checkPrivacyPolicyUpdateMode:NO];
             };
@@ -1532,6 +1912,18 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
         [a runModal];
         return;
     }
+    NSString* installed = mceFindInstalledVersion(best[@"version"]);
+    if (installed) {
+        [a setMessageText:[NSString stringWithFormat:@"本机已安装 %@", best[@"version"]]];
+        [a setInformativeText:[NSString stringWithFormat:@"当前运行的是 %@。要关闭它，并启动本机已有的 %@ 吗？\n%@", cur, best[@"version"], installed]];
+        [a addButtonWithTitle:@"启动新版本"];
+        [a addButtonWithTitle:@"取消"];
+        if ([a runModal] == NSAlertFirstButtonReturn) {
+            [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:installed]];
+            exit(0);
+        }
+        return;
+    }
     [a setMessageText:[NSString stringWithFormat:@"发现新版本 %@", best[@"version"]]];
     [a setInformativeText:[NSString stringWithFormat:@"当前版本 %@。是否下载并更新？", cur]];
     [a addButtonWithTitle:@"下载并更新"];
@@ -1539,9 +1931,21 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
     if ([a runModal] == NSAlertFirstButtonReturn) [self startUpdateDownload:best];
 }
 
+- (NSArray*)mceUpdateCandidateURLs:(NSDictionary*)info {
+    NSMutableArray* urls = [NSMutableArray array];
+    id dls = info[@"downloads"];
+    if ([dls isKindOfClass:[NSArray class]]) {
+        for (id u in (NSArray*)dls)
+            if ([u isKindOfClass:[NSString class]] && [u length] && ![urls containsObject:u]) [urls addObject:u];
+    }
+    id one = info[@"download"];
+    if ([one isKindOfClass:[NSString class]] && [one length] && ![urls containsObject:one]) [urls addObject:one];
+    return urls;
+}
+
 - (void)startUpdateDownload:(NSDictionary*)info {
-    NSString* urlStr = info[@"download"];
-    if (![urlStr isKindOfClass:[NSString class]] || urlStr.length == 0) {
+    NSArray* urls = [self mceUpdateCandidateURLs:info];
+    if (!urls.count) {
         NSAlert* a = [[NSAlert alloc] init];
         [a setMessageText:@"该版本没有提供下载地址"];
         [a setInformativeText:@"请稍后重试，或前往项目仓库查看。"];
@@ -1549,10 +1953,12 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
         [a runModal];
         return;
     }
+    if (urls.count == 1) { [self mceBeginUpdateDownload:urls[0] info:info]; return; }
+
     NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 380, 130)
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
                                                 backing:NSBackingStoreBuffered defer:NO];
-    [w setTitle:@"正在下载更新"];
+    [w setTitle:@"选择下载源"];
     [w setReleasedWhenClosed:NO];
     [w center];
     NSProgressIndicator* sp = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(24, 76, 24, 24)];
@@ -1561,42 +1967,207 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
     [sp setIndeterminate:YES];
     [sp startAnimation:nil];
     [[w contentView] addSubview:sp];
-    NSTextField* lbl = [NSTextField labelWithString:@"正在下载更新…"];
+    NSTextField* lbl = [NSTextField labelWithString:[NSString stringWithFormat:@"正在同时测试 %lu 个下载源的速度…", (unsigned long)urls.count]];
     [lbl setFont:[NSFont systemFontOfSize:13]];
     [lbl setFrame:NSMakeRect(56, 78, 300, 20)];
     [[w contentView] addSubview:lbl];
     [w makeKeyAndOrderFront:nil];
 
-    NSURLSessionDownloadTask* t = [[NSURLSession sharedSession] downloadTaskWithURL:[NSURL URLWithString:urlStr] completionHandler:^(NSURL* loc, NSURLResponse* resp, NSError* err) {
+    __block NSInteger pending = (NSInteger)urls.count;
+    __block BOOL picked = NO;
+    for (NSString* u in urls) {
+        NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:u]];
+        [req setHTTPMethod:@"HEAD"];
+        [req setTimeoutInterval:8];
+        NSURLSessionDataTask* pt = [[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (picked) return;
+                NSInteger code = [resp isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse*)resp).statusCode : 0;
+                if (!err && code >= 200 && code < 400) {
+                    picked = YES;
+                    [w orderOut:nil];
+                    [self mceBeginUpdateDownload:u info:info];
+                    return;
+                }
+                if (--pending <= 0) {
+                    [w orderOut:nil];
+                    NSAlert* a = [[NSAlert alloc] init];
+                    [a setMessageText:@"所有下载源都不可用"];
+                    [a setInformativeText:@"请检查网络后重试。"];
+                    [a addButtonWithTitle:@"好"];
+                    [a runModal];
+                }
+            });
+        }];
+        [pt resume];
+    }
+}
+
+- (void)mceBeginUpdateDownload:(NSString*)urlStr info:(NSDictionary*)info {
+    NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 460, 150)
+                                              styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable)
+                                                backing:NSBackingStoreBuffered defer:NO];
+    [w setTitle:@"正在下载更新"];
+    [w setReleasedWhenClosed:NO];
+    [w center];
+    NSTextField* lbl = [NSTextField labelWithString:@"正在下载更新…"];
+    [lbl setFont:[NSFont systemFontOfSize:13]];
+    [lbl setFrame:NSMakeRect(24, 112, 412, 20)];
+    [[w contentView] addSubview:lbl];
+    NSProgressIndicator* bar = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(24, 72, 412, 18)];
+    [bar setStyle:NSProgressIndicatorStyleBar];
+    [bar setIndeterminate:NO];
+    [bar setMinValue:0];
+    [bar setMaxValue:100];
+    [bar setDoubleValue:0];
+    [[w contentView] addSubview:bar];
+    NSTextField* spd = [NSTextField labelWithString:@"正在连接…"];
+    [spd setFont:[NSFont systemFontOfSize:11]];
+    [spd setTextColor:[NSColor secondaryLabelColor]];
+    [spd setFrame:NSMakeRect(24, 36, 412, 16)];
+    [[w contentView] addSubview:spd];
+    NSButton* cancelBtn = [NSButton buttonWithTitle:@"取消" target:nil action:nil];
+    [cancelBtn setFrame:NSMakeRect(366, 10, 70, 26)];
+    [[w contentView] addSubview:cancelBtn];
+
+    MCEUpdateDownloadCtl* ctl = [[MCEUpdateDownloadCtl alloc] init];
+    ctl.win = w; ctl.bar = bar; ctl.spd = spd; ctl.info = info; ctl.urlStr = urlStr;
+    ctl.tasks = [NSMutableArray array];
+    ctl.parts = @[];
+    cancelBtn.target = ctl;
+    cancelBtn.action = @selector(cancel:);
+    if (!g_mceUpdateCtls) g_mceUpdateCtls = [NSMutableArray array];
+    [g_mceUpdateCtls addObject:ctl];
+    [w makeKeyAndOrderFront:nil];
+
+    NSMutableURLRequest* hreq = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlStr]];
+    [hreq setHTTPMethod:@"HEAD"];
+    [hreq setTimeoutInterval:20];
+    [hreq setValue:@"Minecraft-on-macOS" forHTTPHeaderField:@"User-Agent"];
+    NSURLSessionDataTask* ht = [[NSURLSession sharedSession] dataTaskWithRequest:hreq completionHandler:^(NSData* d, NSURLResponse* r, NSError* e) {
+        long long total = (long long)r.expectedContentLength;
         dispatch_async(dispatch_get_main_queue(), ^{
-            [w orderOut:nil];
-            if (err || !loc) {
+            if (ctl.cancelled) return;
+            if (e || total <= 0) {
+                [ctl.win orderOut:nil];
                 NSAlert* a = [[NSAlert alloc] init];
                 [a setMessageText:@"下载失败"];
-                [a setInformativeText:err ? [err localizedDescription] : @"未知错误"];
+                [a setInformativeText:e ? [e localizedDescription] : @"无法获取文件大小"];
                 [a addButtonWithTitle:@"好"];
                 [a runModal];
                 return;
             }
-            NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches/MinecraftonmacOS/updates"];
-            [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-            NSString* name = [urlStr lastPathComponent];
-            if (!name.length) name = @"update.dmg";
-            NSString* dest = [dir stringByAppendingPathComponent:name];
-            [[NSFileManager defaultManager] removeItemAtPath:dest error:nil];
-            NSError* mvErr = nil;
-            if (![[NSFileManager defaultManager] moveItemAtURL:loc toURL:[NSURL fileURLWithPath:dest] error:&mvErr]) {
-                NSAlert* a = [[NSAlert alloc] init];
-                [a setMessageText:@"保存更新失败"];
-                [a setInformativeText:mvErr ? [mvErr localizedDescription] : @""];
-                [a addButtonWithTitle:@"好"];
-                [a runModal];
-                return;
+            ctl.total = total;
+            int n = 4;
+            long long chunk = (total + n - 1) / n;
+            NSString* partDir = [NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"mceupdate-%@", [[NSUUID UUID] UUIDString]]];
+            [[NSFileManager defaultManager] createDirectoryAtPath:partDir withIntermediateDirectories:YES attributes:nil error:nil];
+            NSMutableArray* parts = [NSMutableArray array];
+            for (int i = 0; i < n; i++) {
+                [parts addObject:[partDir stringByAppendingPathComponent:[NSString stringWithFormat:@"part%d", i]]];
             }
-            [self installUpdateFile:dest info:info];
+            ctl.parts = parts;
+            for (int i = 0; i < n; i++) {
+                long long a = (long long)i * chunk;
+                long long b = a + chunk - 1;
+                if (b >= total) b = total - 1;
+                NSMutableURLRequest* rq = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urlStr]];
+                [rq setValue:[NSString stringWithFormat:@"bytes=%lld-%lld", a, b] forHTTPHeaderField:@"Range"];
+                [rq setTimeoutInterval:120];
+                [rq setValue:@"Minecraft-on-macOS" forHTTPHeaderField:@"User-Agent"];
+                NSURLSessionDownloadTask* t = [[NSURLSession sharedSession] downloadTaskWithRequest:rq completionHandler:^(NSURL* loc, NSURLResponse* resp, NSError* err) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        if (ctl.cancelled) return;
+                        NSHTTPURLResponse* hr = [resp isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse*)resp : nil;
+                        if (err || !loc || (hr && hr.statusCode != 206)) {
+                            ctl.cancelled = YES;
+                            for (NSURLSessionTask* tt in ctl.tasks) [tt cancel];
+                            [ctl.timer invalidate]; ctl.timer = nil;
+                            [ctl.win orderOut:nil];
+                            if (ctl.parts.count) [[NSFileManager defaultManager] removeItemAtPath:[(NSString*)ctl.parts[0] stringByDeletingLastPathComponent] error:nil];
+                            NSAlert* a = [[NSAlert alloc] init];
+                            [a setMessageText:@"下载失败"];
+                            if (hr && hr.statusCode != 206)
+                                [a setInformativeText:[NSString stringWithFormat:@"服务器返回 HTTP %ld（该下载源可能不支持分段下载）。", (long)hr.statusCode]];
+                            else
+                                [a setInformativeText:err ? [err localizedDescription] : @"未知错误"];
+                            [a addButtonWithTitle:@"好"];
+                            [a runModal];
+                            return;
+                        }
+                        NSString* pp = ctl.parts[i];
+                        [[NSFileManager defaultManager] removeItemAtPath:pp error:nil];
+                        [[NSFileManager defaultManager] moveItemAtURL:loc toURL:[NSURL fileURLWithPath:pp] error:nil];
+                        ctl.doneCount += 1;
+                        if (ctl.doneCount >= n) {
+                            [ctl.timer invalidate]; ctl.timer = nil;
+                            [self mceFinishUpdateChunks:ctl];
+                        }
+                    });
+                }];
+                [ctl.tasks addObject:t];
+                [t resume];
+            }
+            __block long long lastBytes = 0;
+            __block double lastSpeed = 0;
+            __block NSTimeInterval lastT = [NSDate timeIntervalSinceReferenceDate];
+            ctl.timer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer* tt) {
+                long long got = 0, exp = 0;
+                for (NSURLSessionTask* t in ctl.tasks) { got += t.countOfBytesReceived; exp += t.countOfBytesExpectedToReceive; }
+                if (exp <= 0) exp = ctl.total;
+                double pct = exp > 0 ? 100.0 * (double)got / (double)exp : 0;
+                [ctl.bar setDoubleValue:pct];
+                NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+                double dt = now - lastT;
+                if (dt >= 0.25) { lastSpeed = ((double)got - lastBytes) / dt; lastT = now; lastBytes = got; }
+                [ctl.spd setStringValue:[NSString stringWithFormat:@"%.1f / %.1f MB · %.1f MB/s · %.0f%%",
+                    (double)got / 1048576.0, (double)exp / 1048576.0, lastSpeed / 1048576.0, pct]];
+            }];
         });
     }];
-    [t resume];
+    [ht resume];
+}
+
+- (void)mceFinishUpdateChunks:(MCEUpdateDownloadCtl*)ctl {
+    NSString* dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches/MinecraftonmacOS/updates"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString* name = [ctl.urlStr lastPathComponent];
+    if (!name.length) name = @"update.dmg";
+    NSString* dest = [dir stringByAppendingPathComponent:name];
+    [[NSFileManager defaultManager] removeItemAtPath:dest error:nil];
+    [[NSFileManager defaultManager] createFileAtPath:dest contents:nil attributes:nil];
+    NSFileHandle* out = [NSFileHandle fileHandleForWritingAtPath:dest];
+    if (out) {
+        for (NSString* pp in ctl.parts) {
+            NSFileHandle* in = [NSFileHandle fileHandleForReadingAtPath:pp];
+            if (!in) continue;
+            while (YES) {
+                @autoreleasepool {
+                    NSData* d = [in readDataOfLength:4 * 1024 * 1024];
+                    if (!d.length) break;
+                    [out writeData:d];
+                }
+            }
+            [in closeFile];
+        }
+        [out closeFile];
+    }
+    for (NSString* pp in ctl.parts) [[NSFileManager defaultManager] removeItemAtPath:pp error:nil];
+    if (ctl.parts.count) [[NSFileManager defaultManager] removeItemAtPath:[(NSString*)ctl.parts[0] stringByDeletingLastPathComponent] error:nil];
+
+    NSString* want = ctl.info[@"sha256"];
+    if ([want isKindOfClass:[NSString class]] && want.length == 64) {
+        NSString* got = mceFileSHA256(dest);
+        if (!got || [[got lowercaseString] compare:[want lowercaseString]] != NSOrderedSame) {
+            NSAlert* a = [[NSAlert alloc] init];
+            [a setMessageText:@"更新包校验失败"];
+            [a setInformativeText:@"下载的文件 sha256 与索引不一致，已中止更新。"];
+            [a addButtonWithTitle:@"好"];
+            [a runModal];
+            return;
+        }
+    }
+    [self installUpdateFile:dest info:ctl.info];
 }
 
 static NSString* mceShQuote(NSString* s) {
@@ -1615,9 +2186,11 @@ static NSString* mceShQuote(NSString* s) {
         return;
     }
     if ([[file lowercaseString] hasSuffix:@".dmg"]) {
+        NSString* destApp = [[cur stringByDeletingLastPathComponent] stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"Minecraft Bedrock %@.app", info[@"version"] ?: @"new"]];
         NSString* script = [NSString stringWithFormat:
-            @"set -e\nMOUNT=$(/usr/bin/hdiutil attach -nobrowse -readonly %@ | tail -1 | cut -f3-)\nAPPSRC=$(/bin/ls -d \"$MOUNT\"/*.app | head -1)\nNEW=%@\nrm -rf \"$NEW\"\n/usr/bin/ditto \"$APPSRC\" \"$NEW\"\nmv %@ %@\nmv \"$NEW\" %@\n/usr/bin/hdiutil detach \"$MOUNT\" >/dev/null 2>&1 || true\necho INSTALL_OK\n",
-            mceShQuote(file), mceShQuote([cur stringByAppendingString:@".new"]), mceShQuote(cur), mceShQuote([cur stringByAppendingString:@".old"]), mceShQuote(cur)];
+            @"set -e\nMOUNT=$(/usr/bin/hdiutil attach -nobrowse -readonly %@ | tail -1 | cut -f3-)\nAPPSRC=$(/bin/ls -d \"$MOUNT\"/*.app | head -1)\nDEST=%@\nrm -rf \"$DEST\"\n/usr/bin/ditto \"$APPSRC\" \"$DEST\"\n/usr/bin/hdiutil detach \"$MOUNT\" >/dev/null 2>&1 || true\necho \"INSTALL_PATH=$DEST\"\necho INSTALL_OK\n",
+            mceShQuote(file), mceShQuote(destApp)];
         NSTask* t = [[NSTask alloc] init];
         [t setLaunchPath:@"/bin/bash"];
         [t setArguments:@[@"-c", script]];
@@ -1636,15 +2209,19 @@ static NSString* mceShQuote(NSString* s) {
         NSData* outData = [[pipe fileHandleForReading] readDataToEndOfFile];
         NSString* out = [[NSString alloc] initWithData:outData encoding:NSUTF8StringEncoding];
         if ([t terminationStatus] == 0 && [out containsString:@"INSTALL_OK"]) {
+            NSString* instPath = nil;
+            for (NSString* line in [out componentsSeparatedByString:@"\n"]) {
+                if ([line hasPrefix:@"INSTALL_PATH="]) instPath = [line substringFromIndex:12];
+            }
             NSAlert* a = [[NSAlert alloc] init];
-            [a setMessageText:@"更新已安装"];
-            [a setInformativeText:@"新版本已替换。点击「重新启动」以使用新版本。"];
-            [a addButtonWithTitle:@"重新启动"];
+            [a setMessageText:@"新版本已安装"];
+            [a setInformativeText:[NSString stringWithFormat:@"%@ 已安装。要关闭当前版本并启动它吗？", info[@"version"] ?: @""]];
+            [a addButtonWithTitle:@"启动新版本"];
             [a addButtonWithTitle:@"稍后"];
-            if ([a runModal] == NSAlertFirstButtonReturn) {
+            if ([a runModal] == NSAlertFirstButtonReturn && instPath.length) {
                 NSTask* t2 = [[NSTask alloc] init];
                 [t2 setLaunchPath:@"/bin/bash"];
-                [t2 setArguments:@[@"-c", [NSString stringWithFormat:@"sleep 1; /usr/bin/open %@", mceShQuote(cur)]]];
+                [t2 setArguments:@[@"-c", [NSString stringWithFormat:@"sleep 1; /usr/bin/open %@", mceShQuote(instPath)]]];
                 @try { [t2 launch]; } @catch (NSException* ex) {}
                 exit(0);
             }
@@ -1711,11 +2288,28 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
     if (idx >= 0 && idx < (NSInteger)codes.count) {
         [[NSUserDefaults standardUserDefaults] setObject:codes[idx] forKey:@"MCELanguage"];
         [[NSUserDefaults standardUserDefaults] synchronize];
+        mceSharedSettingsWrite();
     }
 }
 
+- (void)changeRenderRoute:(id)sender {
+    NSPopUpButton* pop = (NSPopUpButton*)sender;
+    NSInteger idx = [pop indexOfSelectedItem];
+    fprintf(stderr, "RR: changeRenderRoute idx=%ld\n", (long)idx);
+    saveBackend(idx == 1 ? "metal" : "vulkan");
+    NSAlert* a = [[NSAlert alloc] init];
+    [a setMessageText:mceL("render_route_saved")];
+    [a setInformativeText:(idx == 1) ? @"性能（ANGLE Metal，实验性）——黑屏请切回稳定。" : @"稳定（ANGLE Vulkan）"];
+    [a addButtonWithTitle:@"好"];
+    [a runModal];
+}
+
+
 static NSView* g_mceSettingsHolder = nil;
 static id g_mceSettingsSidebarDS = nil;
+static NSView* g_mceAccessPane = nil;
+static NSView* g_mceFpsDetailHost = nil;
+static NSWindow* g_mceSettingsWindow = nil;
 
 - (void)selectSettingsPageByIndex:(NSInteger)sel {
     NSView* holder = g_mceSettingsHolder;
@@ -1743,11 +2337,72 @@ static id g_mceSettingsSidebarDS = nil;
     NSString* u = [NSString stringWithFormat:@"https://silentcodeteams.github.io/Minecraft-on-macOS/report.html?lang=%s#bug-%@-mac%ld.%ld", mceLangCode(), ver, (long)ov.majorVersion, (long)ov.minorVersion];
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:u]];
 }
+- (void)fpsDetailOpen:(id)sender {
+    NSView* host = g_mceFpsDetailHost;
+    if (!host) return;
+    if (g_mceAccessPane) [g_mceAccessPane setHidden:YES];
+    host.hidden = NO;
+    NSRect f = host.frame; f.origin.x = 501; host.frame = f;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext* ctx) {
+        ctx.duration = 0.25;
+        ctx.allowsImplicitAnimation = YES;
+        [[host animator] setFrame:NSMakeRect(0, 0, 501, 470)];
+    } completionHandler:nil];
+}
+- (void)fpsDetailBack:(id)sender {
+    NSView* host = g_mceFpsDetailHost;
+    if (!host) return;
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext* ctx) {
+        ctx.duration = 0.25;
+        ctx.allowsImplicitAnimation = YES;
+        [[host animator] setFrame:NSMakeRect(501, 0, 501, 470)];
+    } completionHandler:^{
+        host.hidden = YES;
+        if (g_mceAccessPane) [g_mceAccessPane setHidden:NO];
+    }];
+}
+- (void)fpsToggleChanged:(id)sender {
+    [[NSUserDefaults standardUserDefaults] setBool:(((NSSwitch*)sender).state == NSControlStateValueOn) forKey:@"MCEFpsEnabled"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+        mceSharedSettingsWrite();
+    if (gFpsOverlayView) [(MCEFpsOverlayView*)gFpsOverlayView refreshStyle];
+}
+- (void)fpsBgChanged:(id)sender {
+    [[NSUserDefaults standardUserDefaults] setDouble:((NSSlider*)sender).doubleValue forKey:@"MCEFpsBgAlpha"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+        mceSharedSettingsWrite();
+    if (gFpsOverlayView) [(MCEFpsOverlayView*)gFpsOverlayView refreshStyle];
+}
+- (void)fpsSizeChanged:(id)sender {
+    [[NSUserDefaults standardUserDefaults] setDouble:((NSSlider*)sender).doubleValue forKey:@"MCEFpsFontSize"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+        mceSharedSettingsWrite();
+    if (gFpsOverlayView) [(MCEFpsOverlayView*)gFpsOverlayView refreshStyle];
+}
+- (void)fpsFontChanged:(id)sender {
+    NSString* kind = (((NSPopUpButton*)sender).indexOfSelectedItem == 1) ? @"system" : @"mono";
+    [[NSUserDefaults standardUserDefaults] setObject:kind forKey:@"MCEFpsFontKind"];
+    [[NSUserDefaults standardUserDefaults] synchronize];
+        mceSharedSettingsWrite();
+    if (gFpsOverlayView) [(MCEFpsOverlayView*)gFpsOverlayView refreshStyle];
+}
+- (void)fpsColorChanged:(id)sender {
+    NSColor* c = [((NSColorWell*)sender).color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    if (c) {
+        [[NSUserDefaults standardUserDefaults] setDouble:c.redComponent forKey:@"MCEFpsColorR"];
+        [[NSUserDefaults standardUserDefaults] setDouble:c.greenComponent forKey:@"MCEFpsColorG"];
+        [[NSUserDefaults standardUserDefaults] setDouble:c.blueComponent forKey:@"MCEFpsColorB"];
+        [[NSUserDefaults standardUserDefaults] synchronize];
+        mceSharedSettingsWrite();
+    }
+    if (gFpsOverlayView) [(MCEFpsOverlayView*)gFpsOverlayView refreshStyle];
+}
 - (void)showSettings:(id)sender {
     @try { [self showSettingsImpl:sender]; }
     @catch (NSException* e) { fprintf(stderr, "SETEXC: %s | %s\n", [[e name] UTF8String], [[e reason] UTF8String]); }
 }
 - (void)showSettingsImpl:(id)sender {
+    if (g_mceSettingsWindow) { [g_mceSettingsWindow makeKeyAndOrderFront:nil]; return; }
     NSWindow* w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 680, 470)
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                                                          NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView)
@@ -1758,6 +2413,11 @@ static id g_mceSettingsSidebarDS = nil;
     [w setMovableByWindowBackground:YES];
     [w setReleasedWhenClosed:NO];
     [w center];
+    g_mceSettingsWindow = w;
+    [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowWillCloseNotification object:w queue:nil usingBlock:^(NSNotification* note) {
+        (void)note;
+        g_mceSettingsWindow = nil;
+    }];
 
     NSVisualEffectView* bg = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 680, 470)];
     [bg setMaterial:NSVisualEffectMaterialUnderWindowBackground];
@@ -1777,8 +2437,8 @@ static id g_mceSettingsSidebarDS = nil;
     [sbTitle setFrameOrigin:NSMakePoint(20, 470 - 78)];
     [sidebar addSubview:sbTitle];
 
-    NSArray* tabTitles = @[mceL("tab_general"), mceL("tab_data"), mceL("tab_about")];
-    NSArray* tabSymbols = @[@"gearshape", @"folder", @"info.circle"];
+    NSArray* tabTitles = @[mceL("tab_general"), mceL("tab_accessibility"), mceL("tab_data"), mceL("tab_about")];
+    NSArray* tabSymbols = @[@"gearshape", @"accessibility", @"folder", @"info.circle"];
 
     MCESettingsSidebarDS* ds = [[MCESettingsSidebarDS alloc] init];
     ds.titles = tabTitles;
@@ -1838,30 +2498,42 @@ static id g_mceSettingsSidebarDS = nil;
     NSBox* sep1 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 354, 450, 1)];
     [sep1 setBoxType:NSBoxSeparator]; [pGeneral addSubview:sep1];
 
+// [隐藏-发布版不带渲染切换]     NSTextField* rrLbl = [NSTextField labelWithString:mceL("render_route")];
+// [隐藏-发布版不带渲染切换]     [rrLbl setFont:[NSFont systemFontOfSize:13]];
+// [隐藏-发布版不带渲染切换]     [rrLbl setFrame:NSMakeRect(24, 320, 200, 22)];
+// [隐藏-发布版不带渲染切换]     [pGeneral addSubview:rrLbl];
+// [隐藏-发布版不带渲染切换]     NSPopUpButton* rrPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(348, 314, 126, 30) pullsDown:NO];
+// [隐藏-发布版不带渲染切换]     [rrPop addItemsWithTitles:@[mceL("render_route_stable"), mceL("render_route_perf")]];
+// [隐藏-发布版不带渲染切换]     { std::string cr = readSavedBackend(); if (cr == "metal") [rrPop selectItemAtIndex:1]; else [rrPop selectItemAtIndex:0]; }
+// [隐藏-发布版不带渲染切换]     [rrPop setTarget:self]; [rrPop setAction:@selector(changeRenderRoute:)];
+// [隐藏-发布版不带渲染切换]     [pGeneral addSubview:rrPop];
+// [隐藏-发布版不带渲染切换]     NSBox* sepRR = [[NSBox alloc] initWithFrame:NSMakeRect(24, 306, 450, 1)];
+// [隐藏-发布版不带渲染切换]     [sepRR setBoxType:NSBoxSeparator]; [pGeneral addSubview:sepRR];
+
     NSTextField* statsLbl = [NSTextField labelWithString:mceL("stats")];
     [statsLbl setFont:[NSFont systemFontOfSize:13]];
-    [statsLbl setFrame:NSMakeRect(24, 314, 200, 22)];
+    [statsLbl setFrame:NSMakeRect(24, 256, 200, 22)];
     [pGeneral addSubview:statsLbl];
-    NSSwitch* sw = [[NSSwitch alloc] initWithFrame:NSMakeRect(430, 312, 44, 24)];
+    NSSwitch* sw = [[NSSwitch alloc] initWithFrame:NSMakeRect(430, 254, 44, 24)];
     [sw setState:mceUsageStatsEnabled() ? NSControlStateValueOn : NSControlStateValueOff];
     [sw setTarget:self]; [sw setAction:@selector(toggleStats:)];
     [pGeneral addSubview:sw];
     NSTextField* expl = [NSTextField wrappingLabelWithString:mceL("stats_desc")];
     [expl setFont:[NSFont systemFontOfSize:12]];
     [expl setTextColor:[NSColor secondaryLabelColor]];
-    [expl setFrame:NSMakeRect(24, 250, 450, 64)];
+    [expl setFrame:NSMakeRect(24, 190, 450, 60)];
     [pGeneral addSubview:expl];
 
-    NSBox* sep2 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 240, 450, 1)];
+    NSBox* sep2 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 182, 450, 1)];
     [sep2 setBoxType:NSBoxSeparator]; [pGeneral addSubview:sep2];
 
     NSButton* pv = [NSButton buttonWithTitle:mceL("privacy") target:self action:@selector(showPrivacy:)];
     [pv setBordered:NO];
     [pv setAttributedTitle:mceLinkTitle(mceL("privacy"))];
     [pv setAlignment:NSTextAlignmentLeft];
-    [pv setFrame:NSMakeRect(24, 202, 200, 24)];
+    [pv setFrame:NSMakeRect(24, 144, 200, 24)];
     [pGeneral addSubview:pv];
-    NSImageView* pchev = [[NSImageView alloc] initWithFrame:NSMakeRect(450, 206, 16, 16)];
+    NSImageView* pchev = [[NSImageView alloc] initWithFrame:NSMakeRect(450, 148, 16, 16)];
     [pchev setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
     [pchev setContentTintColor:[NSColor tertiaryLabelColor]];
     [pGeneral addSubview:pchev];
@@ -1869,15 +2541,14 @@ static id g_mceSettingsSidebarDS = nil;
     NSTextField* mail = [NSTextField labelWithString:mceL("email_line")];
     [mail setFont:[NSFont systemFontOfSize:12]];
     [mail setTextColor:[NSColor secondaryLabelColor]];
-    [mail setFrame:NSMakeRect(24, 170, 450, 20)];
+    [mail setFrame:NSMakeRect(24, 112, 450, 20)];
     [pGeneral addSubview:mail];
 
     NSTextField* ghNote = [NSTextField wrappingLabelWithString:mceL("issues_note")];
     [ghNote setFont:[NSFont systemFontOfSize:11]];
     [ghNote setTextColor:[NSColor secondaryLabelColor]];
-    [ghNote setFrame:NSMakeRect(24, 116, 450, 44)];
+    [ghNote setFrame:NSMakeRect(24, 58, 450, 44)];
     [pGeneral addSubview:ghNote];
-
     // ---------- 数据 ----------
     NSView* pData = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
     NSTextField* dtitle = [NSTextField labelWithString:mceL("tab_data")];
@@ -1931,7 +2602,7 @@ static id g_mceSettingsSidebarDS = nil;
     [aname setFont:[NSFont systemFontOfSize:18 weight:NSFontWeightSemibold]];
     [aname setFrame:NSMakeRect(92, 368, 380, 24)];
     [pAbout addSubview:aname];
-    NSTextField* astudio = [NSTextField labelWithString:@"SilentStudio · SilentGameDev"];
+    NSTextField* astudio = [NSTextField labelWithString:mceL("unofficial_credit")];
     [astudio setFont:[NSFont systemFontOfSize:12 weight:NSFontWeightMedium]];
     [astudio setFrame:NSMakeRect(92, 346, 380, 18)];
     [pAbout addSubview:astudio];
@@ -2005,11 +2676,116 @@ static id g_mceSettingsSidebarDS = nil;
     [adisc setFrame:NSMakeRect(24, 40, 450, 46)];
     [pAbout addSubview:adisc];
 
+    // ---------- 辅助功能 ----------
+    {
+        NSUserDefaults* fud = [NSUserDefaults standardUserDefaults];
+
+        NSView* pAccess = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
+        NSScrollView* ascroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
+        [ascroll setDrawsBackground:NO];
+        [ascroll setBorderType:NSNoBorder];
+        [ascroll setHasVerticalScroller:YES];
+        [ascroll setAutohidesScrollers:YES];
+        MCEFlippedView* adoc = [[MCEFlippedView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
+        NSTextField* atitle = [NSTextField labelWithString:mceL("tab_accessibility")];
+        [atitle setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
+        [atitle setFrame:NSMakeRect(24, 20, 300, 32)];
+        [adoc addSubview:atitle];
+        NSButton* fpsRow = [NSButton buttonWithTitle:mceL("fps_row_title") target:self action:@selector(fpsDetailOpen:)];
+        [fpsRow setBordered:NO];
+        [fpsRow setAlignment:NSTextAlignmentLeft];
+        [fpsRow setFont:[NSFont systemFontOfSize:13]];
+        [fpsRow setFrame:NSMakeRect(24, 76, 420, 30)];
+        [adoc addSubview:fpsRow];
+        NSImageView* achev = [[NSImageView alloc] initWithFrame:NSMakeRect(450, 83, 16, 16)];
+        [achev setImage:[NSImage imageWithSystemSymbolName:@"chevron.right" accessibilityDescription:nil]];
+        [achev setContentTintColor:[NSColor tertiaryLabelColor]];
+        [adoc addSubview:achev];
+        [ascroll setDocumentView:adoc];
+        [pAccess addSubview:ascroll];
+        g_mceAccessPane = pAccess;
+
+        NSView* dhost = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 501, 470)];
+        NSButton* fback = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"chevron.left" accessibilityDescription:nil] target:self action:@selector(fpsDetailBack:)];
+        [fback setBordered:NO];
+        [fback setFrame:NSMakeRect(16, 412, 32, 32)];
+        [dhost addSubview:fback];
+        NSTextField* ftitle = [NSTextField labelWithString:mceL("fps_row_title")];
+        [ftitle setFont:[NSFont systemFontOfSize:24 weight:NSFontWeightBold]];
+        [ftitle setFrame:NSMakeRect(56, 414, 300, 32)];
+        [dhost addSubview:ftitle];
+
+        NSTextField* flbl = [NSTextField labelWithString:mceL("fps_show")];
+        [flbl setFont:[NSFont systemFontOfSize:13]];
+        [flbl setFrame:NSMakeRect(24, 360, 250, 22)];
+        [dhost addSubview:flbl];
+        NSSwitch* fsw = [[NSSwitch alloc] initWithFrame:NSMakeRect(430, 358, 44, 24)];
+        [fsw setState:([fud objectForKey:@"MCEFpsEnabled"] && [fud boolForKey:@"MCEFpsEnabled"]) ? NSControlStateValueOn : NSControlStateValueOff];
+        [fsw setTarget:self]; [fsw setAction:@selector(fpsToggleChanged:)];
+        [dhost addSubview:fsw];
+
+        NSTextField* fbg = [NSTextField labelWithString:mceL("fps_bg")];
+        [fbg setFont:[NSFont systemFontOfSize:13]];
+        [fbg setFrame:NSMakeRect(24, 305, 250, 22)];
+        [dhost addSubview:fbg];
+        NSSlider* fbgS = [[NSSlider alloc] initWithFrame:NSMakeRect(280, 300, 200, 26)];
+        [fbgS setMinValue:0.0]; [fbgS setMaxValue:1.0];
+        [fbgS setDoubleValue:[fud objectForKey:@"MCEFpsBgAlpha"] ? [fud doubleForKey:@"MCEFpsBgAlpha"] : 0.55];
+        [fbgS setTarget:self]; [fbgS setAction:@selector(fpsBgChanged:)];
+        [dhost addSubview:fbgS];
+
+        NSTextField* fsz = [NSTextField labelWithString:mceL("fps_size")];
+        [fsz setFont:[NSFont systemFontOfSize:13]];
+        [fsz setFrame:NSMakeRect(24, 250, 250, 22)];
+        [dhost addSubview:fsz];
+        NSSlider* fszS = [[NSSlider alloc] initWithFrame:NSMakeRect(280, 245, 200, 26)];
+        [fszS setMinValue:8.0]; [fszS setMaxValue:24.0];
+        [fszS setDoubleValue:[fud objectForKey:@"MCEFpsFontSize"] ? [fud doubleForKey:@"MCEFpsFontSize"] : 12.0];
+        [fszS setTarget:self]; [fszS setAction:@selector(fpsSizeChanged:)];
+        [dhost addSubview:fszS];
+
+        NSTextField* ffn = [NSTextField labelWithString:mceL("fps_font")];
+        [ffn setFont:[NSFont systemFontOfSize:13]];
+        [ffn setFrame:NSMakeRect(24, 195, 250, 22)];
+        [dhost addSubview:ffn];
+        NSPopUpButton* ffp = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(280, 190, 200, 30) pullsDown:NO];
+        [ffp addItemsWithTitles:@[mceL("fps_font_mono"), mceL("fps_font_system")]];
+        [ffp selectItemAtIndex:[[fud stringForKey:@"MCEFpsFontKind"] isEqualToString:@"system"] ? 1 : 0];
+        [ffp setTarget:self]; [ffp setAction:@selector(fpsFontChanged:)];
+        [dhost addSubview:ffp];
+
+        NSTextField* fcol = [NSTextField labelWithString:mceL("fps_color")];
+        [fcol setFont:[NSFont systemFontOfSize:13]];
+        [fcol setFrame:NSMakeRect(24, 140, 250, 22)];
+        [dhost addSubview:fcol];
+        NSColorWell* fcw = [[NSColorWell alloc] initWithFrame:NSMakeRect(404, 130, 76, 32)];
+        [fcw setColor:[NSColor colorWithCalibratedRed:([fud objectForKey:@"MCEFpsColorR"] ? [fud doubleForKey:@"MCEFpsColorR"] : 1.0)
+                                                 green:([fud objectForKey:@"MCEFpsColorG"] ? [fud doubleForKey:@"MCEFpsColorG"] : 1.0)
+                                                  blue:([fud objectForKey:@"MCEFpsColorB"] ? [fud doubleForKey:@"MCEFpsColorB"] : 1.0)
+                                                 alpha:1.0]];
+        [fcw setTarget:self]; [fcw setAction:@selector(fpsColorChanged:)];
+        [dhost addSubview:fcw];
+
+        NSTextField* fhint = [NSTextField wrappingLabelWithString:mceL("fps_hint")];
+        [fhint setFont:[NSFont systemFontOfSize:11]];
+        [fhint setTextColor:[NSColor secondaryLabelColor]];
+        [fhint setFrame:NSMakeRect(24, 90, 450, 30)];
+        [dhost addSubview:fhint];
+
+        g_mceFpsDetailHost = dhost;
+        [dhost setHidden:YES];
+    }
+
     [holder addSubview:pGeneral];
+    [holder addSubview:g_mceAccessPane];
     [holder addSubview:pData];
     [holder addSubview:pAbout];
+    [holder setWantsLayer:YES];
+    holder.layer.masksToBounds = YES;
+    if (g_mceFpsDetailHost) { [holder addSubview:g_mceFpsDetailHost]; [g_mceFpsDetailHost setHidden:YES]; }
     [pData setHidden:YES];
     [pAbout setHidden:YES];
+    [g_mceAccessPane setHidden:YES];
 
     if (tv.numberOfRows > 0) [tv selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
     [w makeKeyAndOrderFront:nil];
@@ -2171,11 +2947,12 @@ static std::string readSavedBackend() {
     fclose(f);
     std::string s(buf);
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
-    if (s == "metal" || s == "egl") return s;
+    if (s == "metal" || s == "egl" || s == "vulkan") return s;
     return "";
 }
 
 static void saveBackend(const std::string& backend) {
+    fprintf(stderr, "RR: saveBackend(%s)\n", backend.c_str());
     std::string dir = renderBackendConfigPath();
     std::string::size_type pos = dir.find_last_of('/');
     if (pos != std::string::npos) {
@@ -2193,6 +2970,7 @@ CocoaGameWindow::CocoaGameWindow(std::string const& title, int width, int height
     pthread_threadid_np(nullptr, &mainThreadId);   // 记录主线程，其他线程各建共享上下文
 
     @autoreleasepool {
+        mceSharedSettingsAdopt();
         [NSApplication sharedApplication];
         // 非 bundle 可执行文件默认是 prohibited 策略，窗口不会前置、也没有 Dock 图标
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
@@ -2237,6 +3015,15 @@ CocoaGameWindow::CocoaGameWindow(std::string const& title, int width, int height
         @try { [layer setValue:@3 forKey:@"maximumDrawableCount"]; } @catch (NSException* e) { }
         [view setLayer:layer];
 
+        // ---- FPS overlay (右上角, 可拖动) ----
+        {
+            NSRect f = NSMakeRect(bounds.size.width - 92, bounds.size.height - 30, 84, 24);
+            MCEFpsOverlayView* fv = [[MCEFpsOverlayView alloc] initWithFrame:f];
+            [view addSubview:fv];
+            [fv refreshStyle];
+            gFpsOverlayView = (void*)fv;
+        }
+
         [win makeFirstResponder:view];
 
         // 必须 retain：view.layer 被替换后，autorelease 的 CAMetalLayer 会被释放
@@ -2275,6 +3062,7 @@ void CocoaGameWindow::initEgl() {
     std::string pref;
     if (const char* envPref = getenv("MCPE_EGL_BACKEND")) pref = envPref;
     else pref = readSavedBackend();
+    if (pref.empty()) pref = "vulkan";   // 默认=稳定路线（ANGLE Vulkan）
 
     struct BackendChoice { EGLint type; const char* name; };
     BackendChoice backends[3] = {
@@ -2287,6 +3075,10 @@ void CocoaGameWindow::initEgl() {
     const bool preferMetal = (pref == "metal");
     if (preferMetal) {
         backends[0] = backends[1];
+        backendCount = 1;
+    }
+    if (pref == "vulkan") {
+        backends[0] = backends[2];
         backendCount = 1;
     }
     if (!pref.empty()) {
@@ -2317,7 +3109,7 @@ void CocoaGameWindow::initEgl() {
                 EGL_NONE
             };
             EGLDisplay d = (EGLDisplay)p_getPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, nullptr, platAttribs);
-            if (d == EGL_NO_DISPLAY) continue;
+            if (d == EGL_NO_DISPLAY) { fprintf(stderr, "CocoaGL: platform display %s -> NO_DISPLAY err=0x%x\n", backends[i].name, eglGetError()); continue; }
             if (eglInitialize(d, &major, &minor)) {
                 dpy = d;
                 usedPath = backends[i].name;
@@ -2447,13 +3239,25 @@ void CocoaGameWindow::initEgl() {
     }
 
     eglSwapInterval(dpy, swapInterval);
+    if (getenv("MCPE_MTLTEST")) {
+        typedef void (*PFN_C4)(float,float,float,float);
+        typedef void (*PFN_C)(unsigned int);
+        PFN_C4 pcc = (PFN_C4)eglGetProcAddress("glClearColor");
+        PFN_C pcl = (PFN_C)eglGetProcAddress("glClear");
+        fprintf(stderr, "MTLTEST: pcc=%p pcl=%p\n", (void*)pcc, (void*)pcl);
+        if (pcc && pcl) { pcc(1.0f, 0.0f, 0.0f, 1.0f); pcl(0x4000); }
+        EGLBoolean sw = eglSwapBuffers(dpy, surf);
+        fprintf(stderr, "MTLTEST: swap=%d err=0x%x\n", (int)sw, eglGetError());
+        fprintf(stderr, "MTLTEST sleep\n");
+        usleep(5000000);
+    }
 
     eglDisplay = dpy;
     eglSurface = surf;
     eglContext = ctx;
     eglConfig  = cfg;
 
-    usedBackend = (strcmp(usedPath, "eglGetDisplay") == 0) ? "egl" : "metal";
+    usedBackend = (strcmp(usedPath, "eglGetDisplay") == 0) ? "egl" : usedPath;
     fprintf(stderr, "CocoaGL: EGL %d.%d ready via %s (backend=%s), layer=%p\n",
             major, minor, usedPath, usedBackend.c_str(), metalLayer);
 
@@ -2548,6 +3352,125 @@ void CocoaGameWindow::setIcon(std::string const& iconPath) {
     }
 }
 
+
+// ---- 跨版本存档检测：读 level.dat 的 lastOpenedWithVersion / InventoryVersion ----
+static bool mceNbtU16(const unsigned char* d, size_t n, size_t& p, uint16_t& out) {
+    if (p + 2 > n) return false;
+    out = (uint16_t)(d[p] | (d[p+1] << 8)); p += 2; return true;
+}
+static bool mceNbtI32(const unsigned char* d, size_t n, size_t& p, int& out) {
+    if (p + 4 > n) return false;
+    uint32_t v = (uint32_t)d[p] | ((uint32_t)d[p+1] << 8) | ((uint32_t)d[p+2] << 16) | ((uint32_t)d[p+3] << 24);
+    out = (int)v; p += 4; return true;
+}
+static bool mceNbtSkip(const unsigned char* d, size_t n, size_t& p, int t) {
+    uint16_t l16; int i32v;
+    switch (t) {
+        case 0: return true;
+        case 1: if (p+1 > n) return false; p += 1; return true;
+        case 2: if (p+2 > n) return false; p += 2; return true;
+        case 3: if (p+4 > n) return false; p += 4; return true;
+        case 4: if (p+8 > n) return false; p += 8; return true;
+        case 5: if (p+4 > n) return false; p += 4; return true;
+        case 6: if (p+8 > n) return false; p += 8; return true;
+        case 7: if (!mceNbtI32(d,n,p,i32v)) return false; if (i32v < 0 || p + (size_t)i32v > n) return false; p += i32v; return true;
+        case 8: if (!mceNbtU16(d,n,p,l16)) return false; if (p + l16 > n) return false; p += l16; return true;
+        case 9: {
+            if (p + 5 > n) return false;
+            int et = d[p]; uint32_t cnt = (uint32_t)d[p+1] | ((uint32_t)d[p+2] << 8) | ((uint32_t)d[p+3] << 16) | ((uint32_t)d[p+4] << 24);
+            p += 5;
+            for (uint32_t i = 0; i < cnt; i++) if (!mceNbtSkip(d,n,p,et)) return false;
+            return true;
+        }
+        case 10: {
+            for (;;) {
+                if (p >= n) return false;
+                int tt = d[p++];
+                if (tt == 0) return true;
+                if (!mceNbtU16(d,n,p,l16)) return false;
+                if (p + l16 > n) return false; p += l16;
+                if (!mceNbtSkip(d,n,p,tt)) return false;
+            }
+        }
+        case 11: { if (!mceNbtI32(d,n,p,i32v)) return false; if (i32v < 0 || p + (size_t)i32v*4 > n) return false; p += (size_t)i32v*4; return true; }
+        case 12: { if (!mceNbtI32(d,n,p,i32v)) return false; if (i32v < 0 || p + (size_t)i32v*8 > n) return false; p += (size_t)i32v*8; return true; }
+    }
+    return false;
+}
+static NSString* mceWorldVerString3(const std::vector<int>& v) {
+    if (v.size() < 3) return nil;
+    return [NSString stringWithFormat:@"%d.%d.%d", v[0], v[1], v[2]];
+}
+// returns the "world data version" if it is higher than cur, else nil
+static NSString* mceWorldHigherVersion(NSString* levelDat, NSString* cur) {
+    NSData* data = [NSData dataWithContentsOfFile:levelDat];
+    if (!data || data.length < 16) return nil;
+    const unsigned char* d = (const unsigned char*)data.bytes; size_t n = data.length;
+    size_t p = 8;
+    if (n < 12 || d[p] != 10) return nil;
+    p++; uint16_t nameLen;
+    if (!mceNbtU16(d,n,p,nameLen) || p + nameLen > n) return nil; p += nameLen;
+    std::vector<int> lastVer; NSString* invVer = nil;
+    for (;;) {
+        if (p >= n) break;
+        int t = d[p++];
+        if (t == 0) break;
+        if (!mceNbtU16(d,n,p,nameLen) || p + nameLen > n) return nil;
+        NSString* key = [[NSString alloc] initWithBytes:d+p length:nameLen encoding:NSUTF8StringEncoding];
+        p += nameLen;
+        if (t == 8) {
+            uint16_t sl; if (!mceNbtU16(d,n,p,sl) || p+sl > n) return nil;
+            if ([key isEqualToString:@"InventoryVersion"]) invVer = [[NSString alloc] initWithBytes:d+p length:sl encoding:NSUTF8StringEncoding];
+            p += sl;
+        } else if (t == 9) {
+            if (p + 5 > n) return nil;
+            int et = d[p];
+            uint32_t cnt = (uint32_t)d[p+1] | ((uint32_t)d[p+2] << 8) | ((uint32_t)d[p+3] << 16) | ((uint32_t)d[p+4] << 24);
+            p += 5;
+            if ([key isEqualToString:@"lastOpenedWithVersion"] && et == 3) {
+                for (uint32_t i = 0; i < cnt && i < 8; i++) { int v; if (!mceNbtI32(d,n,p,v)) return nil; lastVer.push_back(v); }
+            } else {
+                for (uint32_t i = 0; i < cnt; i++) if (!mceNbtSkip(d,n,p,et)) return nil;
+            }
+        } else {
+            if (!mceNbtSkip(d,n,p,t)) return nil;
+        }
+    }
+    NSString* wv = mceWorldVerString3(lastVer);
+    if (wv && mceCompareVersion(wv, cur) == NSOrderedDescending) return wv;
+    if (invVer.length && mceCompareVersion(invVer, cur) == NSOrderedDescending) return invVer;
+    return nil;
+}
+static bool g_mceWorldWarnShown = false;
+static void mceCheckWorldVersions(void) {
+    if (g_mceWorldWarnShown) return;
+    g_mceWorldWarnShown = true;
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"MCEWorldVersionWarnMuted"]) return;
+    NSString* cur = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0";
+    NSString* wd = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/MinecraftonmacOS/games/com.mojang/minecraftWorlds"];
+    NSArray* items = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:wd error:nil];
+    NSMutableArray* hits = [NSMutableArray array];
+    for (NSString* it in items) {
+        NSString* base = [wd stringByAppendingPathComponent:it];
+        NSString* ld = [base stringByAppendingPathComponent:@"level.dat"];
+        NSString* hv = mceWorldHigherVersion(ld, cur);
+        if (!hv) continue;
+        NSString* nm = [NSString stringWithContentsOfFile:[base stringByAppendingPathComponent:@"levelname.txt"] encoding:NSUTF8StringEncoding error:nil];
+        if (!nm.length) nm = it;
+        [hits addObject:[NSString stringWithFormat:@"%@（%@）", [nm stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]], hv]];
+    }
+    if (!hits.count) return;
+    NSAlert* a = [[NSAlert alloc] init];
+    [a setMessageText:@"检测到跨版本存档"];
+    NSString* list = [[hits subarrayWithRange:NSMakeRange(0, MIN(hits.count, 5))] componentsJoinedByString:@"\n"];
+    if (hits.count > 5) list = [list stringByAppendingFormat:@"\n… 等 %lu 个", (unsigned long)hits.count];
+    [a setInformativeText:[NSString stringWithFormat:@"当前版本 %@。以下存档是由更高版本保存/打开过的：\n%@\n\n用较低版本打开较高版本的存档，可能有数据损坏或崩溃的风险。建议先备份存档。", cur, list]];
+    [a addButtonWithTitle:@"我知道了"];
+    [a addButtonWithTitle:@"不再提示"];
+    if ([a runModal] == NSAlertSecondButtonReturn)
+        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"MCEWorldVersionWarnMuted"];
+}
+
 void CocoaGameWindow::show() {
     if (!eglDisplay) initEgl();
     @autoreleasepool {
@@ -2573,6 +3496,20 @@ void CocoaGameWindow::show() {
         [NSApp arrangeInFront:nil];
         [win makeFirstResponder:(NSView*)nsView];
         [win setLevel:NSNormalWindowLevel];
+        if (!g_mceStartupNoticesDone) {
+            g_mceStartupNoticesDone = true;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (g_mceSharedNotice && !g_mceSharedNoticeShown) {
+                    g_mceSharedNoticeShown = true;
+                    NSAlert* a = [[NSAlert alloc] init];
+                    [a setMessageText:@"已自动沿用其它版本的配置"];
+                    [a setInformativeText:g_mceSharedNotice];
+                    [a addButtonWithTitle:@"好"];
+                    [a runModal];
+                }
+                mceCheckWorldVersions();
+            });
+        }
     }
     shown = true;
     onWindowSizeChanged(width, height);
@@ -2876,13 +3813,23 @@ void CocoaGameWindow::swapBuffers() {
                 c.pBindBuffer(0x8892 /*ARRAY_BUFFER*/, c.vbo);
                 // 全屏四边形：位置 + UV（UV 上下翻转，GL 纹理原点在左下）
                 // 注意 UV 方向：GL 纹理原点在左下，屏幕坐标向上，故 V 反向
-                static const float verts[] = {
+                static const float vertsGL[] = {
                     -1.0f, -1.0f, 0.0f, 1.0f,
                      1.0f, -1.0f, 1.0f, 1.0f,
                     -1.0f,  1.0f, 0.0f, 0.0f,
                      1.0f,  1.0f, 1.0f, 0.0f,
                 };
-                c.pBufferData(0x8892, (long)sizeof(verts), verts, 0x88E4 /*STATIC_DRAW*/);
+                // Vulkan (MoltenVK) 的 FBO 纹理 Y 方向与 GL/Metal 相反，UV 不再翻转
+                static const float vertsVK[] = {
+                    -1.0f, -1.0f, 0.0f, 0.0f,
+                     1.0f, -1.0f, 1.0f, 0.0f,
+                    -1.0f,  1.0f, 0.0f, 1.0f,
+                     1.0f,  1.0f, 1.0f, 1.0f,
+                };
+                const bool isVk = (usedBackend == "vulkan");
+                const float* vv = isVk ? vertsVK : vertsGL;
+                fprintf(stderr, "CocoaGL: compositor UV mode = %s\n", isVk ? "vulkan(no-flip)" : "gl(flip)");
+                c.pBufferData(0x8892, (long)(isVk ? sizeof(vertsVK) : sizeof(vertsGL)), vv, 0x88E4 /*STATIC_DRAW*/);
                 c.ready = true;
                 fprintf(stderr, "CocoaGL: compositor program ready (prog=%u)\n", c.prog);
             } else {
@@ -2893,13 +3840,19 @@ void CocoaGameWindow::swapBuffers() {
         int gameFbo = mcpe_last_offscreen_fbo();
         int vw = mcpe_last_offscreen_viewport(2);
         int vh = mcpe_last_offscreen_viewport(3);
+        {
+            static int ovr = -2;
+            FILE *of = fopen("/tmp/mc_use_fbo", "r");
+            if (of) { int v = 0; if (fscanf(of, "%d", &v) == 1 && v != ovr) { ovr = v; fprintf(stderr, "CocoaGL: use_fbo override = %d\n", v); } fclose(of); }
+            if (ovr > 0) gameFbo = ovr;
+        }
         static unsigned long long composed2 = 0;
 
         int w = 0, h = 0;
         getWindowSize(w, h);
 
         static int noComp = -1;
-        if (noComp < 0) noComp = getenv("MCPE_NO_COMPOSE") ? 1 : 0;
+        if (noComp < 0) { const char* cenv = getenv("MCPE_COMPOSE"); if (cenv) noComp = (strcmp(cenv, "0") == 0) ? 1 : 0; else noComp = (usedBackend == "metal") ? 0 : 1; } // metal 后端默认走合成器；vulkan 默认不合成
         if (!noComp && c.ready && gameFbo > 0 && vw > 0 && vh > 0 && w > 0 && h > 0 &&
             c.pGenFramebuffers && c.pGenTextures && c.pBindFramebuffer &&
             c.pFramebufferTexture2D && c.pTexImage2D && c.pBlitFramebuffer) {
@@ -2954,9 +3907,10 @@ void CocoaGameWindow::swapBuffers() {
                 static PFN_RP5 pRP5 = (PFN_RP5)(void*)eglGetProcAddress("glReadPixels");
                 static unsigned long long sn = 0;
                 sn++;
-                if (pRP5 && c.pBindFramebuffer && (sn == 600 || sn == 1200)) {
+                if (pRP5 && c.pBindFramebuffer && (sn == 600 || sn == 1200 || sn == 6000 || sn == 12000)) {
                     fprintf(stderr, "CocoaGL: fbo-scan 开始 (frame %llu)\n", sn);
-                    for (int f = 0; f <= 16; f++) {
+                    int maxf = (sn >= 6000) ? 1200 : 16;
+                    for (int f = 0; f <= maxf; f++) {
                         unsigned char px5[4] = {0};
                         c.pBindFramebuffer(0x8CA8, (unsigned int)f);
                         pRP5(vw / 2, vh / 2, 1, 1, 0x1908, 0x1401, px5);
@@ -3008,9 +3962,30 @@ void CocoaGameWindow::swapBuffers() {
                 }
             }
 
+            if (gameFbo > 0 && vw > 0 && vh > 0 && access("/tmp/mc_dumptex", F_OK) == 0) {
+                remove("/tmp/mc_dumptex");
+                typedef void (*PFN_RPX)(int,int,int,int,unsigned int,unsigned int,void*);
+                static PFN_RPX pRPX = (PFN_RPX)(void*)eglGetProcAddress("glReadPixels");
+                if (pRPX) {
+                    unsigned char *buf = (unsigned char*)malloc((size_t)vw * vh * 4);
+                    c.pBindFramebuffer(0x8CA8, (unsigned int)gameFbo);
+                    pRPX(0, 0, vw, vh, 0x1908, 0x1401, buf);
+                    FILE *ff = fopen("/tmp/fbo_dump.raw", "wb");
+                    if (ff) { fwrite(buf, 1, (size_t)vw * vh * 4, ff); fclose(ff); }
+                    FILE *fd = fopen("/tmp/fbo_dump.txt", "w");
+                    if (fd) { fprintf(fd, "%d %d %d\n", vw, vh, gameFbo); fclose(fd); }
+                    free(buf);
+                    fprintf(stderr, "CocoaGL: dumped fbo %d (%dx%d) to /tmp/fbo_dump.raw\n", gameFbo, vw, vh);
+                }
+            }
             // 1) 从 FBO→纹理映射表取该 FBO 的颜色纹理；取不到时沿用上一次有效纹理，
             //    否则会画成黑屏（用户看到的一闪一闪的黑屏）
             unsigned int texObj = mcpe_fbo_texture(gameFbo);
+            {
+                static unsigned long long txn = 0;
+                if (++txn % 120 == 0)
+                    fprintf(stderr, "CocoaGL: fbotext fbo=%d lookup=%u last=%u\n", gameFbo, texObj, g_compositorLastTex);
+            }
             if (texObj != 0) g_compositorLastTex = texObj;
             else texObj = g_compositorLastTex;
             if (texObj == 0) {
@@ -3032,11 +4007,21 @@ void CocoaGameWindow::swapBuffers() {
                 c.pBindTexture(0x0DE1, texObj);
                 if (c.pUniform1i) c.pUniform1i(c.uTex, 0);
                 c.pDrawArrays(0x0005, 0, 4);
+                if (composed2 % 120 == 1) {
+                    typedef void (*PFN_GTQP)(unsigned int, int, unsigned int, int*);
+                    static PFN_GTQP pGTQP = (PFN_GTQP)(void*)eglGetProcAddress("glGetTexLevelParameteriv");
+                    if (pGTQP) { int tw=0, th=0; pGTQP(0x0DE1, 0, 0x1001, &tw); pGTQP(0x0DE1, 0, 0x1002, &th);
+                        fprintf(stderr, "CocoaGL: texsize tex=%u %dx%d\n", texObj, tw, th); }
+                }
             }
 
             // 不再 glFinish：每帧强制同步会导致主线程卡死（转圈）
 
             if (texObj != 0) composed2++;
+            if (vw == 1024 && vh == 512) {
+                static int autoDump = 0;
+                if (autoDump == 0) { autoDump = 1; FILE *df = fopen("/tmp/mc_dumpframe", "w"); if (df) fclose(df); fprintf(stderr, "CocoaGL: auto-dump triggered at first 1024x512 composite\n"); }
+            }
             if (composed2 == 1 || composed2 % 120 == 0)
                 fprintf(stderr, "CocoaGL: composed quad fbo=%d tex=%u (%dx%d -> %dx%d) #%llu\n",
                         gameFbo, texObj, vw, vh, w, h, composed2);
@@ -3182,6 +4167,22 @@ void CocoaGameWindow::swapBuffers() {
     static bool persisted = false;
     frames++;
     if (!ok) failCount++;
+    {
+        static struct timespec fpsLast = {0,0};
+        static unsigned long long fpsCnt = 0;
+        fpsCnt++;
+        struct timespec fpsNow; clock_gettime(CLOCK_MONOTONIC, &fpsNow);
+        if (fpsLast.tv_sec == 0) fpsLast = fpsNow;
+        double fpsDt = (fpsNow.tv_sec - fpsLast.tv_sec) + (fpsNow.tv_nsec - fpsLast.tv_nsec) / 1e9;
+        if (fpsDt >= 0.5) {
+            double fps = fpsCnt / fpsDt;
+            fpsCnt = 0; fpsLast = fpsNow;
+            if (gFpsOverlayView) {
+                void* vp = gFpsOverlayView;
+                dispatch_async(dispatch_get_main_queue(), ^{ [(MCEFpsOverlayView*)vp setFps:fps]; });
+            }
+        }
+    }
     if (frames == 120) {
         @autoreleasepool {
             NSView* v = (NSView*)nsView;
@@ -3194,11 +4195,6 @@ void CocoaGameWindow::swapBuffers() {
                     l ? (double)l.drawableSize.width : 0.0, l ? (double)l.drawableSize.height : 0.0,
                     l ? (int)l.hidden : -1);
         }
-    }
-    if (!persisted && frames >= 120 && !usedBackend.empty()) {
-        persisted = true;
-        saveBackend(usedBackend);
-        fprintf(stderr, "CocoaGL: backend '%s' confirmed working, saved\n", usedBackend.c_str());
     }
     if (frames == 1 || frames % 120 == 0) {
         fprintf(stderr, "CocoaGL: swap #%llu ok=%d fails=%llu drawable=%.0fx%.0f\n", frames, (int)ok, failCount,
@@ -3228,6 +4224,7 @@ void CocoaGameWindow::handleResize(int w, int h) {
     int pw = w, ph = h;
     getWindowSize(pw, ph);
     onWindowSizeChanged(pw, ph);
+    if (gFpsOverlayView) [(MCEFpsOverlayView*)gFpsOverlayView refreshStyle];
 }
 
 void CocoaGameWindow::handleDrawableSizeChanged() {
@@ -3262,6 +4259,12 @@ void CocoaGameWindow::handleKeyboard(int keyCode, bool isDown, bool isRepeat, bo
     KeyCode kc = macKeyToKeyCode((unsigned short)keyCode);
     fprintf(stderr, "KDBG: handleKeyboard keyCode=%d -> kc=%d down=%d\n", keyCode, (int)kc, (int)isDown);
     if (kc == KeyCode::UNKNOWN) return;
+    // 与上游 GLFW 一致：文本类按键也要走 onKeyboardText（TextInputHandler 的 \x08 退格分支）
+    if (isDown) {
+        if (kc == KeyCode::BACKSPACE) onKeyboardText(std::string("\x08", 1));
+        else if (kc == KeyCode::DELETE) onKeyboardText(std::string("\x7f", 1));
+        else if (kc == KeyCode::ENTER) onKeyboardText(std::string("\n", 1));
+    }
     NSEventModifierFlags flags = [NSEvent modifierFlags];
     int mods = modsFromFlags(flags);
     KeyAction action = isDown ? (isRepeat ? KeyAction::REPEAT : KeyAction::PRESS) : KeyAction::RELEASE;
