@@ -189,6 +189,15 @@ env_check() {
 # ============================================================
 # Linux 分支（macOS-only 的步骤全部跳过）
 # ============================================================
+linux_stage_prepare() {
+  say ""
+  say "== [2/5] $(L '准备源码与依赖 (Linux)' 'Prepare sources and deps (Linux)') =="
+  SRC_DIR="$SCRIPT_DIR/src/mcpelauncher-manifest"
+  [ -d "$SRC_DIR" ] || die "$(L '找不到源码树' 'source tree missing'): $SRC_DIR"
+  ok "$(L '源码树已就位' 'source tree present'): $SRC_DIR"
+  say "  $(L 'Linux: 跳过 ANGLE/MoltenVK，使用系统 EGL/GLES' 'Linux: skipping ANGLE/MoltenVK, using system EGL/GLES')"
+}
+
 linux_env_check() {
   say ""
   say "== $(L '开发环境检查 (Linux)' 'Dev environment check (Linux)') =="
@@ -445,6 +454,7 @@ stage_unpack() {
 }
 
 stage_prepare() {
+  if [ "$OS" = linux ]; then linux_stage_prepare; return 0; fi
   say ""
   say "== [2/5] $(L '准备源码与依赖' 'Prepare sources and deps') =="
   SRC_DIR="$SCRIPT_DIR/src/mcpelauncher-manifest"
