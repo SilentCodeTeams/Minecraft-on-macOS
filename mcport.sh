@@ -144,7 +144,7 @@ detect_os() {
       OS=linux
       say "  $(L '发行版' 'Distro')  : $( (. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-?}") || echo '?')"
       say ""
-      say "  (L 'Linux 模式' 'Linux mode'): $(L '使用 Linux 构建分支 (EGLUT)' 'using Linux build branch (EGLUT)')"
+      say "  $(L 'Linux 模式' 'Linux mode'): $(L '使用 Linux 构建分支 (EGLUT)' 'using Linux build branch (EGLUT)')"
       ;;
     *) OS=other; warn "unsupported OS: $UNAME_S"; exit 0 ;;
   esac
