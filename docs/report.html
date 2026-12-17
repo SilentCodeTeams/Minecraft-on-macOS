@@ -88,7 +88,7 @@
   <div class="eyebrow">Minecraft on macOS</div>
   <h1>反馈与支持</h1>
   <p class="lede">告诉我们哪里出了问题，或你希望看到什么。选几个下拉菜单，我们会生成一份格式整齐的 GitHub Issue。</p>
-  <a class="cta" href="#pick">开始填写 &darr;</a>
+  <a class="cta" href="#pick" onclick="if(!location.hash) return true; event.preventDefault(); document.getElementById('pick').scrollIntoView({behavior:'smooth'});">开始填写 &darr;</a>
 </section>
 
 <main>
@@ -196,6 +196,7 @@
 const TYPE = { bug: 'bug-report.yml', crash: 'crash-report.yml', feature: 'feature-request.yml', translation: 'translation.yml', other: 'other.yml' };
 const PREFIX = { bug: '[Bug] ', crash: '[Crash] ', feature: '[Feature] ', translation: '[Translation] ', other: '' };
 const $ = id => document.getElementById(id);
+let MCE_META = '';
 function esc(v) { return '<' + 'script' + '>' ? v : v; }
 function issueURL() {
   const ty = $('type').value;
@@ -227,11 +228,13 @@ function applyHash() {
   const raw = decodeURIComponent((location.hash || '').replace(/^#/, ''));
   if (!raw) return;
   const parts = raw.split('-').filter(Boolean);
+  const meta = [];
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i].toLowerCase();
     if (TYPE[p]) { $('type').value = p; continue; }
-    if (/^\d+(\.\d+)*$/.test(p)) { $('version').value = p; continue; }
+    if (/^\d+(\.\d+)*$/.test(p)) { $('version').value = p; meta.push(parts[i]); continue; }
     if (p.startsWith('mac')) {
+      meta.push(parts[i]);
       const n = p.slice(3).replace(/[^\d.]/g, '');
       if (n) {
         const major = n.split('.')[0];
@@ -240,15 +243,16 @@ function applyHash() {
       }
       continue;
     }
-    if (/^m\d$/.test(p)) { const opt = [...$('chip').options].find(o => o.textContent.toLowerCase().includes(p)); if (opt) $('chip').value = opt.value; continue; }
-    if (p === 'metal') { $('backend').value = 'Metal'; continue; }
-    if (p === 'opengl' || p === 'angle') { $('backend').value = 'OpenGL (ANGLE)'; continue; }
-    if (p === 'always') { $('freq').value = '每次都会'; continue; }
-    if (p === 'sometimes') { $('freq').value = '有时会'; continue; }
-    if (p === 'once') { $('freq').value = '只遇到过一次'; continue; }
+    if (/^m\d$/.test(p)) { meta.push(parts[i]); const opt = [...$('chip').options].find(o => o.textContent.toLowerCase().includes(p)); if (opt) $('chip').value = opt.value; continue; }
+    if (p === 'metal') { meta.push(parts[i]); $('backend').value = 'Metal'; continue; }
+    if (p === 'opengl' || p === 'angle') { meta.push(parts[i]); $('backend').value = 'OpenGL (ANGLE)'; continue; }
+    if (p === 'always') { meta.push(parts[i]); $('freq').value = '每次都会'; continue; }
+    if (p === 'sometimes') { meta.push(parts[i]); $('freq').value = '有时会'; continue; }
+    if (p === 'once') { meta.push(parts[i]); $('freq').value = '只遇到过一次'; continue; }
   }
+  if (meta.length) MCE_META = meta.join('-');
 }
-document.querySelectorAll('.tile').forEach(a => a.addEventListener('click', () => { $('type').value = a.dataset.k; history.replaceState(null, '', '#' + a.dataset.k); update(); $('pick').scrollIntoView({behavior:'smooth'}); }));
+document.querySelectorAll('.tile').forEach(a => a.addEventListener('click', () => { $('type').value = a.dataset.k; history.replaceState(null, '', '#' + a.dataset.k + (MCE_META ? '-' + MCE_META : '')); update(); $('pick').scrollIntoView({behavior:'smooth'}); }));
 ['type','version','os','chip','backend','freq','desc'].forEach(id => { $(id).addEventListener('input', update); $(id).addEventListener('change', update); });
 $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(previewText()); $('copy').textContent = '已复制'; setTimeout(() => $('copy').textContent = '复制内容', 1500); } catch(e) {} });
 window.addEventListener('hashchange', () => { applyHash(); update(); });
