@@ -11,7 +11,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.71/Minecraft-on-macOS-1.26.71-arm64.dmg
-    sha256: "0b86a661703a588f82b40037b587c08ef9b2f627e3d32b0064104a8dc5c3e9c5"
+    sha256: "20292ca78bf5677c8e52d80f0891bc5b71a854b0eb7aae1f8ed316173de1ca6a"
   - version: 1.19.83
     release_date: 2023-05-16
     channel: stable
@@ -20,7 +20,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.19.83/Minecraft-on-macOS-1.19.83-arm64.dmg
-    sha256: "464fb731ce7f0099f3953009d0b7ab72f960f978b1589d2e77dd2aaa788c80c8"
+    sha256: "390c7290ec9ce252dd6e47ec4096895b292a3e473f6d70a878f2831daa0a25b7"
   - version: 1.20.81
     release_date: 2024-04-29
     channel: stable
@@ -29,7 +29,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.20.81/Minecraft-on-macOS-1.20.81-arm64.dmg
-    sha256: "ccf4c47b25977de7ba12bc80e2de4eb35fc5cc350966f0056deef450cb885110"
+    sha256: "eb30e62696a268b7186e75deada8e2e2f0acafa0a1b100b1b6ec68e43a615ba4"
   - version: 1.21.132
     release_date: 2026-01-08
     channel: stable
@@ -38,7 +38,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.21.132/Minecraft-on-macOS-1.21.132-arm64.dmg
-    sha256: "760e71d2967a56a5096e4a12b1d4e1f7cf680d136eafc31bcd2adeaaa742ad17"
+    sha256: "ed077f7b67efed83fc7c392ac517c76a8791d188c4cb1aafbc655116c1a95d44"
   - version: 1.26.0
     release_date: 2026-02-10
     channel: stable
@@ -47,7 +47,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.0/Minecraft-on-macOS-1.26.0-arm64.dmg
-    sha256: "6b0ed8d6cc2db5b3bb32b16ae7deffe9d3bd9b13778ea8e7b307c10591cbb550"
+    sha256: "4501ab069d37dc50f0ae31f4e033038c1ca4ad0a05fe97b4cb520e3c089992a9"
   - version: 1.26.40
     release_date: 2026-08-04
     channel: stable
@@ -56,7 +56,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.40/Minecraft-on-macOS-1.26.40-arm64.dmg
-    sha256: "e4c9c901fc1422dd27e21a5e498ffb3d6079bf16e1f6ef063a4f3f6077e53efc"
+    sha256: "5efce55e693c4daffbbcd3182e95b1f40b65f4975bcae69595b3c0291f9d8ee9"
   - version: 1.26.70
     release_date: 2026-12-08
     channel: stable
@@ -65,7 +65,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.70/Minecraft-on-macOS-1.26.70-arm64.dmg
-    sha256: "bd2737a93be1d3a4ba349660d0aa088996e378c34ef3bdc8459c265025953b90"
+    sha256: "ba2021e5b6c0389e53e65c33d8104409a634594c1a1b8ac07cec8e89ef0b745f"
   - version: 1.26.70.26
     release_date: 2026-11-17
     channel: beta
@@ -74,7 +74,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.70.26/Minecraft-on-macOS-1.26.70.26-arm64.dmg
-    sha256: "0a5469516f5182925704ca5fc10895bef0a5e0ebf6763e7b0b32fb6dbd24d427"
+    sha256: "bb06f55b93426611230be30eb0342662e0410c82e4f952a2f8481062137eb461"
   - version: 1.21.130.28
     release_date: 2025-11-18
     channel: beta
@@ -83,7 +83,7 @@ versions:
     download: ""
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.21.130.28/Minecraft-on-macOS-1.21.130.28-arm64.dmg
-    sha256: "55c354d4af46410c18fbd488c8cb154aa2897fc9ed4a0d344b112349c02a4120"
+    sha256: "535ca7911c0289d1e5946f9c5c161ad4b06e3e1655d73dbe0873f07d7d24a327"
   - version: 1.26.66
     release_date: 2026-12-16
     channel: stable
@@ -93,7 +93,7 @@ versions:
     downloads:
       - https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/v1.26.66/Minecraft-on-macOS-1.26.66-arm64.dmg
       - https://github.com/SilentCodeTeams/Minecraft-on-macOS/releases/download/v1.26.66/Minecraft-on-macOS-1.26.66-arm64.dmg
-    sha256: "b69bd0aa4910113e3ab1650ca2b0a23ab35fd6a9e217eb710e9441da6d8fc279"
+    sha256: "1ac744db8c0871e9a4c771e08b1834cbe27dc4f76f324eab9c55ee25c6b8e007"
   - version: 1.21.72
     release_date: 2026-12-08
     channel: legacy
