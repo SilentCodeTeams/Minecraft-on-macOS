@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "shell": 3,
+  "shell": 4,
   "date": "2026-12-17",
-  "size": 1916606,
-  "sha256": "c2e1b5933a13adcfe943ce61f3c439ba6a817f5c3171ff5c6ff847739f5d9eb2",
+  "size": 1916609,
+  "sha256": "832b6bfb62ae5d54d9d9c2a397553859dcf34ddfac374025034859ab91f96bd4",
   "urls": [
-    "https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/shell-v3/mcpelauncher-client-v3.zip"
+    "https://gitcode.com/Silent-Studio-CN/Minecraft-on-macOS/releases/download/shell-v4/mcpelauncher-client-v4.zip"
   ]
 }

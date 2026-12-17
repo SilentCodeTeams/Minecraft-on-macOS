@@ -1069,8 +1069,8 @@ static const MceLangStr kMceLangStr[] = {
     { "en", "render_route", "Render route" },
     { "zh-Hans", "render_route_stable", "稳定" },
     { "en", "render_route_stable", "Stable" },
-    { "zh-Hans", "render_route_perf", "性能" },
-    { "en", "render_route_perf", "Performance" },
+    { "zh-Hans", "render_route_perf", "实验性" },
+    { "en", "render_route_perf", "Experimental" },
     { "zh-Hans", "render_route_saved", "渲染路线已保存，下次启动生效。" },
     { "en", "render_route_saved", "Render route saved. Takes effect next launch." },
 };
@@ -1191,7 +1191,7 @@ static NSMutableArray* g_mceUpdateCtls = nil;
 // ===== 壳（启动器）更新 =====
 // 壳 = 启动器本体（mcpelauncher-client 二进制及其 UI/调度代码），与游戏数据分开。
 // 内部壳版本（用户不可见）：改壳代码时 +1；index/shell.json 的 "shell" 更大 → 「启动器有可用更新」。
-static const int kMceShellVersion = 3;
+static const int kMceShellVersion = 4;
 
 @implementation MCEAppMenuHandler
 - (void)showAbout:(id)sender {
@@ -2422,7 +2422,7 @@ static BOOL mceUsageStatsSave(NSDictionary* st) {
     saveBackend(idx == 1 ? "metal" : "vulkan");
     NSAlert* a = [[NSAlert alloc] init];
     [a setMessageText:mceL("render_route_saved")];
-    [a setInformativeText:(idx == 1) ? @"性能（ANGLE Metal，实验性）——黑屏请切回稳定。" : @"稳定（ANGLE Vulkan）"];
+    [a setInformativeText:(idx == 1) ? @"实验性（ANGLE Metal）—— 如遇黑屏请切回稳定。" : @"稳定（ANGLE Vulkan）"];
     [a addButtonWithTitle:@"好"];
     [a runModal];
 }
