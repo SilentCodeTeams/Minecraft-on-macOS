@@ -1188,6 +1188,11 @@ static NSString* mceL(const char* key) {
 
 static NSMutableArray* g_mceUpdateCtls = nil;
 
+// ===== 壳（启动器）更新 =====
+// 壳 = 启动器本体（mcpelauncher-client 二进制及其 UI/调度代码），与游戏数据分开。
+// 内部壳版本（用户不可见）：改壳代码时 +1；index/shell.json 的 "shell" 更大 → 「启动器有可用更新」。
+static const int kMceShellVersion = 3;
+
 @implementation MCEAppMenuHandler
 - (void)showAbout:(id)sender {
     static NSWindow* aboutWin = nil;   // 只能有一个关于窗口
@@ -1911,10 +1916,11 @@ static NSArray* mceParseVersionsYAML(NSString* text) {
         return;
     }
     if (mceCompareVersion(best[@"version"], cur) != NSOrderedDescending) {
-        [a setMessageText:@"已是最新版本"];
-        [a setInformativeText:[NSString stringWithFormat:@"当前版本 %@。", cur]];
-        [a addButtonWithTitle:@"好"];
-        [a runModal];
+        NSArray* surls = @[
+            @"https://gitee.com/SilentStudio/Minecraft-on-macOS/raw/main/index/shell.json",
+            @"https://raw.githubusercontent.com/SilentCodeTeams/Minecraft-on-macOS/main/index/shell.json"
+        ];
+        [self mceShellCheckReply:surls at:0 cur:cur];
         return;
     }
     NSString* installed = mceFindInstalledVersion(best[@"version"]);
@@ -2180,6 +2186,7 @@ static NSString* mceShQuote(NSString* s) {
 }
 
 - (void)installUpdateFile:(NSString*)file info:(NSDictionary*)info {
+    if (info[@"shellPatch"]) { [self installShellPatch:file]; return; }
     NSString* cur = [[NSBundle mainBundle] bundlePath];
     NSString* parent = [cur stringByDeletingLastPathComponent];
     if (![[NSFileManager defaultManager] isWritableFileAtPath:parent]) {
@@ -2244,6 +2251,117 @@ static NSString* mceShQuote(NSString* s) {
     [a setInformativeText:file];
     [a addButtonWithTitle:@"好"];
     [a runModal];
+}
+
+// ===== 壳（启动器）更新流程 =====
+- (void)mceShellCheckReply:(NSArray*)urls at:(NSUInteger)idx cur:(NSString*)cur {
+    if (idx >= urls.count) {
+        NSAlert* a = [[NSAlert alloc] init];
+        [a setMessageText:@"已是最新版本"];
+        [a setInformativeText:[NSString stringWithFormat:@"当前版本 %@。", cur]];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:urls[idx]]];
+    [req setTimeoutInterval:12];
+    [req setValue:@"Minecraft-on-macOS" forHTTPHeaderField:@"User-Agent"];
+    [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
+        id j = nil;
+        if (data) j = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (![j isKindOfClass:[NSDictionary class]] || !j[@"shell"]) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [self mceShellCheckReply:urls at:idx + 1 cur:cur]; });
+            return;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ [self mceShellUpdateResult:j cur:cur]; });
+    }] resume];
+}
+
+- (void)mceShellUpdateResult:(NSDictionary*)j cur:(NSString*)cur {
+    if ([j[@"shell"] intValue] <= kMceShellVersion) {
+        NSAlert* a = [[NSAlert alloc] init];
+        [a setMessageText:@"已是最新版本"];
+        [a setInformativeText:[NSString stringWithFormat:@"当前版本 %@。", cur]];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+    NSAlert* a = [[NSAlert alloc] init];
+    [a setMessageText:@"启动器有可用更新"];
+    [a setInformativeText:@"启动器组件有更新（小补丁，不用重新下载整个游戏）。是否现在下载并更新？"];
+    [a addButtonWithTitle:@"下载并更新"];
+    [a addButtonWithTitle:@"取消"];
+    if ([a runModal] != NSAlertFirstButtonReturn) return;
+    NSDictionary* info = @{ @"version": cur ?: @"",
+                            @"shellPatch": @YES,
+                            @"downloads": j[@"urls"] ?: @[],
+                            @"sha256": j[@"sha256"] ?: @"" };
+    [self startUpdateDownload:info];
+}
+
+- (void)installShellPatch:(NSString*)file {
+    NSString* app = [[NSBundle mainBundle] bundlePath];
+    NSFileManager* fm = [NSFileManager defaultManager];
+    NSString* tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:@"mce_shell_patch"];
+    [fm removeItemAtPath:tmp error:nil];
+    [fm createDirectoryAtPath:tmp withIntermediateDirectories:YES attributes:nil error:nil];
+
+    NSTask* uz = [[NSTask alloc] init];
+    [uz setLaunchPath:@"/usr/bin/unzip"];
+    [uz setArguments:@[@"-o", @"-q", file, @"-d", tmp]];
+    [uz launch];
+    [uz waitUntilExit];
+    if ([uz terminationStatus] != 0) {
+        NSAlert* a = [[NSAlert alloc] init];
+        [a setMessageText:@"启动器更新包解压失败"];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+
+    int n = 0;
+    for (NSString* rel in [fm enumeratorAtPath:tmp]) {
+        NSString* src = [tmp stringByAppendingPathComponent:rel];
+        BOOL isDir = NO;
+        [fm fileExistsAtPath:src isDirectory:&isDir];
+        if (isDir) continue;
+        if ([rel containsString:@".."]) continue;
+        NSString* dst = [app stringByAppendingPathComponent:rel];
+        [fm createDirectoryAtPath:[dst stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:nil];
+        [fm removeItemAtPath:dst error:nil];
+        if ([fm copyItemAtPath:src toPath:dst error:nil]) {
+            n++;
+            [fm setAttributes:@{NSFilePosixPermissions: @(0755)} ofItemAtPath:dst error:nil];
+        }
+    }
+    if (n == 0) {
+        NSAlert* a = [[NSAlert alloc] init];
+        [a setMessageText:@"启动器更新包为空"];
+        [a addButtonWithTitle:@"好"];
+        [a runModal];
+        return;
+    }
+
+    NSTask* cs = [[NSTask alloc] init];
+    [cs setLaunchPath:@"/usr/bin/codesign"];
+    [cs setArguments:@[@"--force", @"--sign", @"-", app]];
+    [cs launch];
+    [cs waitUntilExit];
+
+    [fm removeItemAtPath:tmp error:nil];
+
+    NSAlert* a = [[NSAlert alloc] init];
+    [a setMessageText:@"启动器已更新"];
+    [a setInformativeText:@"需要重启应用才能生效。要现在重启吗？"];
+    [a addButtonWithTitle:@"立即重启"];
+    [a addButtonWithTitle:@"稍后"];
+    if ([a runModal] == NSAlertFirstButtonReturn) {
+        NSTask* op = [[NSTask alloc] init];
+        [op setLaunchPath:@"/usr/bin/open"];
+        [op setArguments:@[@"-n", app]];
+        [op launch];
+        exit(0);
+    }
 }
 
 - (void)showLicenses:(id)sender {
@@ -2503,17 +2621,17 @@ static NSWindow* g_mceSettingsWindow = nil;
     NSBox* sep1 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 354, 450, 1)];
     [sep1 setBoxType:NSBoxSeparator]; [pGeneral addSubview:sep1];
 
-// [隐藏-发布版不带渲染切换]     NSTextField* rrLbl = [NSTextField labelWithString:mceL("render_route")];
-// [隐藏-发布版不带渲染切换]     [rrLbl setFont:[NSFont systemFontOfSize:13]];
-// [隐藏-发布版不带渲染切换]     [rrLbl setFrame:NSMakeRect(24, 320, 200, 22)];
-// [隐藏-发布版不带渲染切换]     [pGeneral addSubview:rrLbl];
-// [隐藏-发布版不带渲染切换]     NSPopUpButton* rrPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(348, 314, 126, 30) pullsDown:NO];
-// [隐藏-发布版不带渲染切换]     [rrPop addItemsWithTitles:@[mceL("render_route_stable"), mceL("render_route_perf")]];
-// [隐藏-发布版不带渲染切换]     { std::string cr = readSavedBackend(); if (cr == "metal") [rrPop selectItemAtIndex:1]; else [rrPop selectItemAtIndex:0]; }
-// [隐藏-发布版不带渲染切换]     [rrPop setTarget:self]; [rrPop setAction:@selector(changeRenderRoute:)];
-// [隐藏-发布版不带渲染切换]     [pGeneral addSubview:rrPop];
-// [隐藏-发布版不带渲染切换]     NSBox* sepRR = [[NSBox alloc] initWithFrame:NSMakeRect(24, 306, 450, 1)];
-// [隐藏-发布版不带渲染切换]     [sepRR setBoxType:NSBoxSeparator]; [pGeneral addSubview:sepRR];
+    NSTextField* rrLbl = [NSTextField labelWithString:mceL("render_route")];
+    [rrLbl setFont:[NSFont systemFontOfSize:13]];
+    [rrLbl setFrame:NSMakeRect(24, 320, 200, 22)];
+    [pGeneral addSubview:rrLbl];
+    NSPopUpButton* rrPop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(348, 314, 126, 30) pullsDown:NO];
+    [rrPop addItemsWithTitles:@[mceL("render_route_stable"), mceL("render_route_perf")]];
+    { std::string cr = readSavedBackend(); if (cr == "metal") [rrPop selectItemAtIndex:1]; else [rrPop selectItemAtIndex:0]; }
+    [rrPop setTarget:self]; [rrPop setAction:@selector(changeRenderRoute:)];
+    [pGeneral addSubview:rrPop];
+    NSBox* sepRR = [[NSBox alloc] initWithFrame:NSMakeRect(24, 306, 450, 1)];
+    [sepRR setBoxType:NSBoxSeparator]; [pGeneral addSubview:sepRR];
 
     NSTextField* statsLbl = [NSTextField labelWithString:mceL("stats")];
     [statsLbl setFont:[NSFont systemFontOfSize:13]];
@@ -2871,6 +2989,11 @@ static void mceInstallMainMenu(void) {
 
     g_mceMenuHandler = [[MCEAppMenuHandler alloc] init];
     (void)mceLangCode();   // 提前触发 IP 语言探测（首次 mceL 前先定下语言）
+    if (getenv("MCE_AUTO_CHECK_UPDATE")) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [g_mceMenuHandler checkForUpdates:nil];
+        });
+    }
 
     NSMenuItem* appItem = [[NSMenuItem alloc] init];
     [menubar addItem:appItem];
@@ -3018,7 +3141,7 @@ CocoaGameWindow::CocoaGameWindow(std::string const& title, int width, int height
         layer.contentsScale = scale;
         layer.drawableSize = CGSizeMake(bounds.size.width * scale, bounds.size.height * scale);
         // 限制 in-flight drawable 数量，降低池耗尽后 nextDrawable 永久阻塞的风险
-        @try { [layer setValue:@3 forKey:@"maximumDrawableCount"]; } @catch (NSException* e) { }
+        @try { [layer setValue:@8 forKey:@"maximumDrawableCount"]; } @catch (NSException* e) { }
         [view setLayer:layer];
 
         // ---- FPS overlay (右上角, 可拖动) ----
