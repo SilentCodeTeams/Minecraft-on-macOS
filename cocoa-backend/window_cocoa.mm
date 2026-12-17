@@ -1115,9 +1115,11 @@ static NSString* mceFetchCountryFromIP(void) {
 }
 
 static void mceDetectLanguageFromIP(void) {
+    fprintf(stderr, "MCE: IP detect begin\n");
     NSUserDefaults* ud = [NSUserDefaults standardUserDefaults];
     if ([ud stringForKey:@"MCELanguageAuto"].length) return;
     NSString* cc = mceFetchCountryFromIP();
+    fprintf(stderr, "MCE: IP detect cc=%s\n", cc.length ? [cc UTF8String] : "(none)");
     if (!cc.length) return;
     NSString* lang = mceLangFromCountryCode(cc);
     [ud setObject:lang forKey:@"MCELanguageAuto"];
@@ -1188,6 +1190,8 @@ static NSMutableArray* g_mceUpdateCtls = nil;
 
 @implementation MCEAppMenuHandler
 - (void)showAbout:(id)sender {
+    static NSWindow* aboutWin = nil;   // 只能有一个关于窗口
+    if (aboutWin) { [aboutWin makeKeyAndOrderFront:nil]; return; }
     NSBundle* b = [NSBundle mainBundle];
     NSString* name = [b objectForInfoDictionaryKey:@"CFBundleDisplayName"];
     if (!name) name = @"Minecraft Bedrock";
@@ -1201,6 +1205,7 @@ static NSMutableArray* g_mceUpdateCtls = nil;
     [w setTitle:[NSString stringWithFormat:mceL("about_win"), name]];
     [w setReleasedWhenClosed:NO];
     [w center];
+    aboutWin = w;
 
     NSView* cv = [w contentView];
     NSStackView* st = [[NSStackView alloc] initWithFrame:NSMakeRect(20, 20, 420, 352)];
@@ -2865,6 +2870,7 @@ static void mceInstallMainMenu(void) {
     if (!appName) appName = @"Minecraft Bedrock";
 
     g_mceMenuHandler = [[MCEAppMenuHandler alloc] init];
+    (void)mceLangCode();   // 提前触发 IP 语言探测（首次 mceL 前先定下语言）
 
     NSMenuItem* appItem = [[NSMenuItem alloc] init];
     [menubar addItem:appItem];
