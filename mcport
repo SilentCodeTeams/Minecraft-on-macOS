@@ -435,7 +435,6 @@ stage_package() {
 SELF="$(cd "$(dirname "$0")/../.." && pwd)"
 export PATH="$SELF/Contents/MacOS:$PATH"
 export DYLD_LIBRARY_PATH="$SELF/Contents/Frameworks:/opt/homebrew/lib"
-export MCPE_EGL_BACKEND=vulkan
 export MCPE_FAKE_RENDERER="Adreno (TM) 740"
 # 1.26.71+: libminecraftpe 需要 FMOD::System::getVersion（宿主 libfmod.dylib 没有）→ 用游戏自带的 libfmod.so
 VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$SELF/Contents/Info.plist" 2>/dev/null)"
